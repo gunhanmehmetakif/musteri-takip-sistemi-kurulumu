@@ -1,12 +1,12 @@
 import { headers } from 'next/headers'
 import { CustomerDashboard, CustomerLogin } from '@/components/customer-dashboard'
-import { auth } from '@/lib/auth'
-import { ensureDatabaseSchema, mapCustomer, pool } from '@/lib/db'
+import { getAuth } from '@/lib/auth'
+import { mapCustomer, pool } from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
 
 export default async function HomePage() {
-  await ensureDatabaseSchema()
+  const auth = await getAuth()
   const session = await auth.api.getSession({ headers: await headers() })
   if (!session?.user) return <CustomerLogin />
 

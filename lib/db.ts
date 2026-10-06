@@ -109,7 +109,8 @@ export function mapCustomer(row: { id: string; name: string; email: string | nul
 }
 
 export async function getSessionUserId(requestHeaders: Headers) {
-  const { auth } = await import('@/lib/auth')
+  const { getAuth } = await import('@/lib/auth')
+  const auth = await getAuth()
   const session = await auth.api.getSession({ headers: requestHeaders })
   return session?.user.id ?? null
 }
