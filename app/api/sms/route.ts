@@ -18,8 +18,11 @@ function normalizeTurkishMobile(phone: string) {
 function netgsmAuthorization(token: string) {
   const credential = token.trim()
   if (credential.startsWith('Basic ')) return credential
-  const encoded = credential.includes(':') ? Buffer.from(credential, 'utf8').toString('base64') : credential
-  return `Basic ${encoded}`
+  if (credential.includes(':')) return `Basic ${Buffer.from(credential, 'utf8').toString('base64')}`
+
+  const decoded = Buffer.from(credential, 'base64').toString('utf8')
+  const isEncodedCredentials = decoded.includes(':') && Buffer.from(decoded, 'utf8').toString('base64').replace(/=+$/, '') === credential.replace(/=+$/, '')
+  return isEncodedCredentials ? `Basic ${credential}` : null
 }
 
 export async function POST(request: Request) {
@@ -67,10 +70,15 @@ export async function POST(request: Request) {
 
   try {
     const token = await getToken(connector, { subject: { type: 'app' } })
+    const authorization = netgsmAuthorization(token)
+    if (!authorization) {
+      return jsonError('Netgsm Connect kimlik bilgisi hatalı biçimde kayıtlı. Bağlantı anahtarı Netgsm kullanıcı kodu ve parolasını `kullanıcıKodu:parola` biçiminde içermelidir.', 502)
+    }
+
     const response = await fetch('https://api.netgsm.com.tr/sms/rest/v2/send', {
       method: 'POST',
       headers: {
-        Authorization: netgsmAuthorization(token),
+        Authorization: authorization,
         'Content-Type': 'application/json',
         Accept: 'application/json',
       },
@@ -82,16 +90,23 @@ export async function POST(request: Request) {
       signal: AbortSignal.timeout(20_000),
     })
     const responseText = await response.text()
-    let providerResult: { code?: string; jobid?: string; description?: string; message?: string }
+    let providerResult: { code?: string | number; jobid?: string | number; description?: string; message?: string }
     try {
       providerResult = JSON.parse(responseText)
     } catch {
       providerResult = {}
     }
 
-    if (!response.ok || providerResult.code !== '00') {
+    const providerCode = providerResult.code == null ? responseText.trim().match(/^\d{2}/)?.[0] : String(providerResult.code)
+    if (!response.ok || providerCode !== '00') {
+      const errorDescriptions: Record<string, string> = {
+        '30': 'Netgsm kullanıcı kodu/parolası geçersiz veya API erişimi kapalı. Connect kimlik bilgisinin `kullanıcıKodu:parola` olduğundan emin olun.',
+        '40': 'Gönderici başlığı Netgsm hesabında onaylı değil. Onaylı başlığı girin.',
+        '70': 'Netgsm isteği reddetti. Telefon numarası ve SMS parametrelerini kontrol edin.',
+      }
       const details = providerResult.description || providerResult.message
-      return jsonError(details ? `Netgsm SMS isteğini kabul etmedi: ${details}` : 'Netgsm SMS isteğini kabul etmedi. Hesap, gönderici başlığı ve bağlantı ayarlarını kontrol edin.', 502)
+      const codeMessage = providerCode ? errorDescriptions[providerCode] : undefined
+      return jsonError(codeMessage || (details ? `Netgsm SMS isteğini kabul etmedi: ${details}` : 'Netgsm SMS isteğini kabul etmedi. Hesap, gönderici başlığı ve bağlantı ayarlarını kontrol edin.'), 502)
     }
 
     return Response.json({ sent: messages.length, jobId: providerResult.jobid ?? null })
@@ -99,6 +114,9 @@ export async function POST(request: Request) {
     if (error instanceof Error && error.name === 'TimeoutError') {
       return jsonError('Netgsm yanıtı zaman aşımına uğradı. Çift gönderimi önlemek için isteği otomatik tekrarlamadık; Netgsm gönderim durumunu kontrol edin.', 504)
     }
-    return jsonError('SMS servisine bağlanılamadı. Vercel Connect ve Netgsm hesap ayarlarını kontrol edin.', 502)
+    if (error instanceof Error && error.name === 'NoValidTokenError') {
+      return jsonError('Netgsm için Vercel Connect geçerli bir kimlik bilgisi bulamadı. Connect bağlantısını ve Netgsm kullanıcı kodu/parolasını kontrol edin.', 502)
+    }
+    return jsonError('SMS servisine bağlanılamadı. Vercel Connect bağlantısını ve Netgsm API erişim ayarlarını kontrol edin.', 502)
   }
 }
