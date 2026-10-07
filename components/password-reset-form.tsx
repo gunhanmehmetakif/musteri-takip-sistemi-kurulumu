@@ -1,5 +1,6 @@
 'use client'
 
+import type React from 'react'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowUpRight, BriefcaseBusiness, Check, Users } from 'lucide-react'
@@ -50,12 +51,5 @@ export function PasswordResetForm({ token, invalid = false }: PasswordResetFormP
 }
 
 export default PasswordResetForm
-
-const passwordResetFormExport = PasswordResetForm
-void passwordResetFormExport
-
-import type React from 'react'
-
-void React
 
 export type { PasswordResetFormProps }
