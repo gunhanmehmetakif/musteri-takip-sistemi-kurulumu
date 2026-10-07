@@ -1,5 +1,43 @@
 import { betterAuth } from 'better-auth'
+import nodemailer from 'nodemailer'
 import { ensureDatabaseSchema, pool } from '@/lib/db'
+
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
+}
+
+async function sendPasswordResetEmail(user: { email: string; name: string }, url: string) {
+  const email = process.env.GMAIL_USER
+  const appPassword = process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, '')
+  if (!email || !appPassword) throw new Error('Password reset email is not configured')
+
+  const transporter = nodemailer.createTransport({
+    host: 'smtp.gmail.com',
+    port: 465,
+    secure: true,
+    auth: { user: email, pass: appPassword },
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 20_000,
+  })
+  const safeName = escapeHtml(user.name || 'Merhaba')
+  const safeUrl = escapeHtml(url)
+
+  try {
+    await transporter.sendMail({
+      from: `Müşteri360 <${email}>`,
+      to: user.email,
+      subject: 'Şifre sıfırlama bağlantınız',
+      text: `${user.name || 'Merhaba'},\n\nŞifrenizi yenilemek için bu bağlantıyı açın: ${url}\n\nBu isteği siz yapmadıysanız e-postayı yok sayabilirsiniz. Bağlantı 1 saat içinde geçersiz olur.`,
+      html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:32px auto;padding:28px;border:1px solid #e5e9f0;border-radius:12px;color:#26344a"><p>${safeName},</p><h1 style="font-size:22px">Şifrenizi yenileyin</h1><p>Hesabınız için yeni bir şifre belirlemek üzere aşağıdaki bağlantıyı kullanın. Bağlantı 1 saat içinde geçersiz olur.</p><p style="margin:28px 0"><a href="${safeUrl}" style="background:#3569e8;color:#fff;text-decoration:none;padding:12px 18px;border-radius:7px">Yeni şifre belirle</a></p><p>Bu isteği siz yapmadıysanız e-postayı yok sayabilirsiniz.</p></div>`,
+    })
+  } catch (error) {
+    console.error('[auth] Password reset email delivery failed:', error instanceof Error ? error.message : 'Unknown SMTP error')
+    throw new Error('Password reset email could not be sent')
+  } finally {
+    transporter.close()
+  }
+}
 
 const productionOrigins = [
   ...(process.env.VERCEL_URL ? [`https://${process.env.VERCEL_URL}`] : []),
@@ -27,6 +65,8 @@ function createAuth() {
     emailAndPassword: {
       enabled: true,
       autoSignIn: true,
+      resetPasswordTokenExpiresIn: 60 * 60,
+      sendResetPassword: async ({ user, url }) => sendPasswordResetEmail(user, url),
     },
     trustedOrigins: process.env.NODE_ENV === 'development' ? developmentOrigins : productionOrigins,
     session: {

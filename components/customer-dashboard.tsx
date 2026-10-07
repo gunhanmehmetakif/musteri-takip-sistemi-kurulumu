@@ -214,20 +214,46 @@ export function CustomerDashboard({ user, initialCustomers }: Props) {
 }
 
 export function CustomerLogin() {
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin')
+  const [mode, setMode] = useState<'signin' | 'signup' | 'forgot'>('signin')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setBusy(true); setError('')
-    const result = mode === 'signup'
-      ? await authClient.signUp.email({ name, email, password })
-      : await authClient.signIn.email({ email, password })
-    if (result.error) { setError('Giriş yapılamadı. Bilgilerinizi kontrol edip tekrar deneyin.'); setBusy(false); return }
-    window.location.reload()
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    setNotice('')
+
+    try {
+      if (mode === 'forgot') {
+        const result = await authClient.requestPasswordReset({ email, redirectTo: `${window.location.origin}/reset-password` })
+        if (result.error) throw new Error('Reset request failed')
+        setNotice('E-posta adresiniz sistemimizde kayıtlıysa şifre sıfırlama bağlantısı gönderildi. Gelen kutunuzu kontrol edin.')
+        setBusy(false)
+        return
+      }
+
+      const result = mode === 'signup'
+        ? await authClient.signUp.email({ name, email, password })
+        : await authClient.signIn.email({ email, password })
+      if (result.error) {
+        setError(mode === 'signup' ? 'Hesap oluşturulamadı. E-posta adresi zaten kayıtlı olabilir; giriş yapmayı veya şifrenizi sıfırlamayı deneyin.' : 'Giriş yapılamadı. E-posta ve şifrenizi kontrol edin veya şifrenizi sıfırlayın.')
+        setBusy(false)
+        return
+      }
+      window.location.reload()
+    } catch {
+      setError(mode === 'forgot' ? 'Şifre sıfırlama isteği gönderilemedi. Lütfen biraz sonra tekrar deneyin.' : 'İşlem tamamlanamadı. Bilgilerinizi kontrol edip tekrar deneyin.')
+      setBusy(false)
+    }
   }
+  const isSignup = mode === 'signup'
+  const isForgot = mode === 'forgot'
+  return <main className="auth-page"><section className="auth-card"><a className="brand auth-brand" href="#"><span className="brand-mark"><BriefcaseBusiness /></span><span>Müşteri<span className="brand-light">360</span></span></a><div className="auth-intro"><span className="eyebrow"><span className="eyebrow-line" /> MÜŞTERİ İLİŞKİLERİ</span><h1>{isSignup ? 'Hesabınızı oluşturun' : isForgot ? 'Şifrenizi yenileyin' : 'Tekrar hoş geldiniz'}</h1><p>{isForgot ? 'E-posta adresinize güvenli bir sıfırlama bağlantısı gönderelim.' : 'Müşteri listenizi düzenleyin, ilişkilerinizi büyütün.'}</p></div><form onSubmit={submit}>{isSignup && <label>Ad soyad<input required autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Adınız Soyadınız" /></label>}<label>E-posta<input type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="siz@ornek.com" /></label>{!isForgot && <label>Şifre<input type="password" required minLength={8} autoComplete={isSignup ? 'new-password' : 'current-password'} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="En az 8 karakter" /></label>}{error && <p className="auth-error" role="alert">{error}</p>}{notice && <p className="auth-notice" role="status">{notice}</p>}<button className="primary-button auth-submit" disabled={busy}>{busy ? 'Lütfen bekleyin…' : isForgot ? 'Sıfırlama bağlantısı gönder' : isSignup ? 'Ücretsiz hesap oluştur' : 'Giriş yap'}{!isForgot && <ArrowUpRight />}</button></form>{!isForgot && mode === 'signin' && <button className="auth-forgot" type="button" onClick={() => { setMode('forgot'); setError(''); setNotice('') }}>Şifremi unuttum</button>}<p className="auth-switch">{isSignup ? 'Zaten hesabınız var mı?' : isForgot ? 'Giriş ekranına dönmek ister misiniz?' : 'İlk kez mi buradasınız?'} <button onClick={() => { setMode(isSignup || isForgot ? 'signin' : 'signup'); setError(''); setNotice('') }}>{isSignup || isForgot ? 'Giriş yapın' : 'Hesap oluşturun'}</button></p><div className="auth-security"><span><Check /></span> Müşteri verileriniz hesabınıza özel olarak saklanır.</div></section><div className="auth-aside"><div className="aside-orb orb-one"/><div className="aside-orb orb-two"/><span className="aside-mark"><Users /></span><p>İyi ilişkiler,<br /><strong>iyi işlerin başlangıcı.</strong></p><span className="aside-caption">Tüm müşteri ilişkileriniz, tek bir yerde.</span></div></main>
+}
   return <main className="auth-page"><section className="auth-card"><a className="brand auth-brand" href="#"><span className="brand-mark"><BriefcaseBusiness /></span><span>Müşteri<span className="brand-light">360</span></span></a><div className="auth-intro"><span className="eyebrow"><span className="eyebrow-line" /> MÜŞTERİ İLİŞKİLERİ</span><h1>{mode === 'signup' ? 'Hesabınızı oluşturun' : 'Tekrar hoş geldiniz'}</h1><p>Müşteri listenizi düzenleyin, ilişkilerinizi büyütün.</p></div><form onSubmit={submit}>{mode === 'signup' && <label>Ad soyad<input required autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Adınız Soyadınız" /></label>}<label>E-posta<input type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="siz@ornek.com" /></label><label>Şifre<input type="password" required minLength={8} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="En az 8 karakter" /></label>{error && <p className="auth-error" role="alert">{error}</p>}<button className="primary-button auth-submit" disabled={busy}>{busy ? 'Lütfen bekleyin…' : mode === 'signup' ? 'Ücretsiz hesap oluştur' : 'Giriş yap'}<ArrowUpRight /></button></form><p className="auth-switch">{mode === 'signup' ? 'Zaten hesabınız var mı?' : 'İlk kez mi buradasınız?'} <button onClick={() => { setMode(mode === 'signin' ? 'signup' : 'signin'); setError('') }}>{mode === 'signup' ? 'Giriş yapın' : 'Hesap oluşturun'}</button></p><div className="auth-security"><span><Check /></span> Müşteri verileriniz hesabınıza özel olarak saklanır.</div></section><div className="auth-aside"><div className="aside-orb orb-one"/><div className="aside-orb orb-two"/><span className="aside-mark"><Users /></span><p>İyi ilişkiler,<br /><strong>iyi işlerin başlangıcı.</strong></p><span className="aside-caption">Tüm müşteri ilişkileriniz, tek bir yerde.</span><div className="aside-dots"><span/><span/><span/></div></div></main>
 }
 
