@@ -16,6 +16,7 @@ import {
   LayoutDashboard,
   LogOut,
   Mail,
+  Send,
   MoreHorizontal,
   Plus,
   Search,
@@ -50,9 +51,46 @@ export function CustomerDashboard({ user, initialCustomers }: Props) {
   const [sortBy, setSortBy] = useState<'purchase' | 'name' | 'recent'>('purchase')
   const [filter, setFilter] = useState<'all' | 'vip' | 'recent'>('all')
   const [isFormOpen, setIsFormOpen] = useState(false)
+  const [isSmsOpen, setIsSmsOpen] = useState(false)
+  const [smsCustomerIds, setSmsCustomerIds] = useState<string[]>([])
+  const [smsMessage, setSmsMessage] = useState('')
+  const [smsSender, setSmsSender] = useState('')
+  const [smsBusy, setSmsBusy] = useState(false)
+  const [smsConsentConfirmed, setSmsConsentConfirmed] = useState(false)
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [form, setForm] = useState<CustomerInput>({ name: '', email: '', phone: '', company: '', totalPurchase: 0 })
+  const smsRecipients = customers.filter((customer) => customer.phone?.trim())
+  const selectedSmsCount = smsCustomerIds.length
+  const smsCharacterCount = Array.from(smsMessage).length
+
+  function openSmsComposer() {
+    setSmsCustomerIds([])
+    setSmsMessage('')
+    setSmsSender('')
+    setSmsConsentConfirmed(false)
+    setIsSmsOpen(true)
+  }
+
+  async function sendSms(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setSmsBusy(true)
+    try {
+      const response = await fetch('/api/sms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ customerIds: smsCustomerIds, message: smsMessage, sender: smsSender, consentConfirmed: smsConsentConfirmed }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'SMS gönderilemedi.')
+      setIsSmsOpen(false)
+      setNotice(`${result.sent} müşteriye SMS gönderim isteği Netgsm kuyruğuna iletildi${result.jobId ? ` (İş no: ${result.jobId})` : ''}.`)
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'SMS gönderilirken bir hata oluştu.')
+    } finally {
+      setSmsBusy(false)
+    }
+  }
   const fileInput = useRef<HTMLInputElement>(null)
 
   const totalRevenue = customers.reduce((sum, customer) => sum + Number(customer.totalPurchase), 0)
@@ -150,7 +188,7 @@ export function CustomerDashboard({ user, initialCustomers }: Props) {
           </section>
 
           <section className="customer-panel" id="customers">
-            <div className="panel-heading"><div><h2>Müşteri listeniz</h2><p>Tüm müşteri bilgileri ve alışveriş geçmişi özeti</p></div><div className="panel-actions"><button className="secondary-button template-button" onClick={downloadTemplate}><Download /> Şablon</button><button className="secondary-button" onClick={() => fileInput.current?.click()} disabled={busy}><CloudUpload /> CSV aktar</button><input ref={fileInput} type="file" accept=".csv,text/csv" className="sr-only" aria-label="CSV müşteri dosyası seç" onChange={(event) => importCsv(event.target.files?.[0])} /><button className="primary-button panel-add" onClick={() => setIsFormOpen(true)}><Plus /> Ekle</button></div></div>
+            <div className="panel-heading"><div><h2>Müşteri listeniz</h2><p>Tüm müşteri bilgileri ve alışveriş geçmişi özeti</p></div><div className="panel-actions"><button className="secondary-button template-button" onClick={downloadTemplate}><Download /> Şablon</button><button className="secondary-button" onClick={() => fileInput.current?.click()} disabled={busy}><CloudUpload /> CSV aktar</button><input ref={fileInput} type="file" accept=".csv,text/csv" className="sr-only" aria-label="CSV müşteri dosyası seç" onChange={(event) => importCsv(event.target.files?.[0])} /><button className="secondary-button sms-open-button" onClick={openSmsComposer} disabled={!smsRecipients.length}><Send /> SMS gönder</button><button className="primary-button panel-add" onClick={() => setIsFormOpen(true)}><Plus /> Ekle</button></div></div>
             <div className="toolbar"><label className="search-box"><Search /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="İsim, e-posta veya telefon ara..." aria-label="Müşteri ara" />{search && <button onClick={() => setSearch('')} aria-label="Aramayı temizle"><X /></button>}</label><div className="toolbar-controls"><div className="filter-control"><SlidersHorizontal /><select aria-label="Müşteri filtresi" value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)}><option value="all">Tüm müşteriler</option><option value="vip">VIP müşteriler</option><option value="recent">Yeni eklenenler</option></select><ChevronDown /></div><div className="filter-control sort-control"><ArrowUpDown /><select aria-label="Sıralama ölçütü" value={sortBy} onChange={(event) => setSortBy(event.target.value as typeof sortBy)}><option value="purchase">Alışveriş tutarı</option><option value="recent">En yeni</option><option value="name">İsim (A–Z)</option></select><ChevronDown /></div></div></div>
             {notice && <div className="notice" role="status"><Check /> {notice}<button aria-label="Bildirimi kapat" onClick={() => setNotice('')}><X /></button></div>}
             <div className="table-wrap"><table><thead><tr><th>MÜŞTERİ</th><th>İLETİŞİM BİLGİLERİ</th><th>ŞİRKET</th><th>TOPLAM ALIŞVERİŞ</th><th>KAYIT TARİHİ</th><th><span className="sr-only">İşlemler</span></th></tr></thead><tbody>
@@ -164,6 +202,8 @@ export function CustomerDashboard({ user, initialCustomers }: Props) {
       </main>
 
       {isFormOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setIsFormOpen(false) }}><section className="customer-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div className="modal-heading"><div><span className="modal-kicker">YENİ KAYIT</span><h2 id="modal-title">Müşteri ekle</h2><p>Müşteri iletişim ve alışveriş bilgilerini girin.</p></div><button className="icon-button" onClick={() => setIsFormOpen(false)} aria-label="Pencereyi kapat"><X /></button></div><form onSubmit={addCustomer}><label>Ad soyad <span>*</span><input required maxLength={120} autoFocus value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Örn. Deniz Yılmaz" /></label><div className="form-row"><label>E-posta<input type="email" maxLength={254} value={form.email || ''} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="deniz@ornek.com" /></label><label>Telefon<input type="tel" maxLength={40} value={form.phone || ''} onChange={(event) => setForm({ ...form, phone: event.target.value })} placeholder="05xx xxx xx xx" /></label></div><label>Şirket<input maxLength={160} value={form.company || ''} onChange={(event) => setForm({ ...form, company: event.target.value })} placeholder="Şirket adı (isteğe bağlı)" /></label><label>Toplam alışveriş tutarı <div className="amount-input"><span>TL</span><input type="number" min="0" max="1000000000" step="0.01" value={form.totalPurchase} onChange={(event) => setForm({ ...form, totalPurchase: Number(event.target.value) })} /></div></label><div className="modal-footer"><button type="button" className="secondary-button" onClick={() => setIsFormOpen(false)}>Vazgeç</button><button className="primary-button" disabled={busy}>{busy ? 'Kaydediliyor…' : <><Plus /> Müşteriyi kaydet</>}</button></div></form></section></div>}
+
+      {isSmsOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !smsBusy) setIsSmsOpen(false) }}><section className="customer-modal sms-modal" role="dialog" aria-modal="true" aria-labelledby="sms-modal-title"><div className="modal-heading"><div><span className="modal-kicker">NETGSM BİLGİLENDİRME</span><h2 id="sms-modal-title">SMS gönder</h2><p>Telefon numarası kayıtlı müşterileri seçip bilgilendirme mesajınızı yazın.</p></div><button className="icon-button" onClick={() => setIsSmsOpen(false)} disabled={smsBusy} aria-label="Pencereyi kapat"><X /></button></div><form onSubmit={sendSms}><label>Gönderici başlığı<input required minLength={3} maxLength={11} value={smsSender} onChange={(event) => setSmsSender(event.target.value)} placeholder="Netgsm hesabınızda onaylı başlık" /></label><label>Mesajınız<textarea required maxLength={1000} rows={4} value={smsMessage} onChange={(event) => setSmsMessage(event.target.value)} placeholder="Müşterilerinize iletmek istediğiniz bilgilendirme mesajı" /><span className="sms-character-count">{smsCharacterCount}/1000 karakter</span></label><div className="sms-recipients-heading"><strong>Alıcılar <span>({selectedSmsCount} seçili)</span></strong><button type="button" className="text-button" onClick={() => setSmsCustomerIds(selectedSmsCount === Math.min(smsRecipients.length, 500) ? [] : smsRecipients.slice(0, 500).map((customer) => customer.id))}>{selectedSmsCount === Math.min(smsRecipients.length, 500) ? 'Seçimi kaldır' : 'İlk 500 kişiyi seç'}</button></div><div className="sms-recipient-list" aria-label="SMS alıcıları">{smsRecipients.map((customer) => { const checked = smsCustomerIds.includes(customer.id); return <label key={customer.id} className="sms-recipient"><input type="checkbox" checked={checked} disabled={!checked && selectedSmsCount >= 500} onChange={() => setSmsCustomerIds((current) => checked ? current.filter((id) => id !== customer.id) : [...current, customer.id])} /><span><strong>{customer.name}</strong><small>{customer.phone}</small></span></label> })}</div><label className="sms-consent"><input type="checkbox" required checked={smsConsentConfirmed} onChange={(event) => setSmsConsentConfirmed(event.target.checked)} /><span>Seçtiğim müşterilerin bu bilgilendirme mesajını alması için gerekli izinlere sahip olduğumu doğruluyorum.</span></label><p className="sms-legal-note">Yalnızca bu bilgilendirmeyi alması uygun müşterilere gönderin. Toplu ticari iletiler için gerekli izinleri ve İYS yükümlülüklerini ayrıca kontrol edin.</p><div className="modal-footer"><button type="button" className="secondary-button" onClick={() => setIsSmsOpen(false)} disabled={smsBusy}>Vazgeç</button><button className="primary-button" disabled={smsBusy || !selectedSmsCount || !smsMessage.trim() || smsCharacterCount > 1000 || !smsConsentConfirmed}>{smsBusy ? 'Gönderiliyor…' : <><Send /> {selectedSmsCount} kişiye gönder</>}</button></div></form></section></div>}
     </div>
   )
 }
