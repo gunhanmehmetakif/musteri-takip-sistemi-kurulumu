@@ -72,6 +72,18 @@ export async function ensureDatabaseSchema() {
           CREATE UNIQUE INDEX IF NOT EXISTS customers_user_email_unique ON customers(user_id, lower(email)) WHERE email IS NOT NULL AND email <> '';
           CREATE INDEX IF NOT EXISTS customers_user_purchase_idx ON customers(user_id, total_purchase DESC);
           CREATE INDEX IF NOT EXISTS customers_user_created_idx ON customers(user_id, created_at DESC);
+          CREATE TABLE IF NOT EXISTS orders (
+            id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+            user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+            customer_id uuid NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+            item_name varchar(200) NOT NULL,
+            amount numeric(12, 2) NOT NULL CHECK (amount >= 0),
+            delivery_code varchar(80) NOT NULL DEFAULT '*****',
+            status varchar(32) NOT NULL DEFAULT 'order_received' CHECK (status IN ('order_received', 'preparing', 'shipped', 'delivered')),
+            created_at timestamptz NOT NULL DEFAULT now(),
+            updated_at timestamptz NOT NULL DEFAULT now()
+          );
+          CREATE INDEX IF NOT EXISTS orders_user_created_idx ON orders(user_id, created_at DESC);
         `)
         await client.query('COMMIT')
       } catch (error) {
