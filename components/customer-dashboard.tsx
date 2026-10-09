@@ -10,6 +10,7 @@ import {
   BriefcaseBusiness,
   Check,
   ChevronDown,
+  ClipboardList,
   CircleDollarSign,
   CloudUpload,
   Download,
@@ -176,7 +177,7 @@ export function CustomerDashboard({ user, initialCustomers }: Props) {
       <aside className="crm-sidebar">
         <a className="brand" href="#dashboard" aria-label="Müşteri360 ana sayfa"><span className="brand-mark"><BriefcaseBusiness /></span><span>Müşteri<span className="brand-light">360</span></span></a>
         <div className="workspace-label">ÇALIŞMA ALANI</div>
-        <nav aria-label="Ana menü"><a className="nav-link nav-link-active" href="#dashboard"><LayoutDashboard /> Genel Bakış</a><a className="nav-link" href="#customers"><Users /> Müşteriler <span className="nav-count">{customers.length}</span></a></nav>
+        <nav aria-label="Ana menü"><a className="nav-link nav-link-active" href="#dashboard"><LayoutDashboard /> Genel Bakış</a><a className="nav-link" href="#customers"><Users /> Müşteriler <span className="nav-count">{customers.length}</span></a><a className="nav-link" href="/orders"><ClipboardList /> Siparişler</a></nav>
         <div className="sidebar-bottom"><div className="help-card"><span className="help-icon"><Sparkles /></span><strong>İşinizi büyütün</strong><p>Müşteri listenizi güncel tutun, fırsatları kaçırmayın.</p></div><div className="user-profile"><div className="profile-avatar">{(user.name || user.email).slice(0, 1).toLocaleUpperCase('tr-TR')}</div><div className="profile-copy"><strong>{user.name || 'Hesabım'}</strong><span>{user.email}</span></div><button className="icon-button signout-button" aria-label="Oturumu kapat" onClick={() => authClient.signOut().then(() => window.location.reload())}><LogOut /></button></div></div>
       </aside>
 
