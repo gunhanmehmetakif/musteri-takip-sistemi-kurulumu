@@ -5,25 +5,27 @@ import {
   ArrowLeft,
   BriefcaseBusiness,
   Check,
-  CheckCircle2,
   ClipboardList,
   Clock3,
-  LogOut,
+  Truck,
+  CheckCircle2,
   Package,
   Plus,
   Send,
-  Truck,
   X,
+  LogOut,
+  Users,
 } from 'lucide-react'
 import { authClient } from '@/lib/auth-client'
+import { formatOrderDate } from '@/lib/date'
+
+export type OrderStatus = 'order_received' | 'preparing' | 'shipped' | 'delivered'
 
 export type Customer = {
   id: string
   name: string
   phone: string | null
 }
-
-export type OrderStatus = 'order_received' | 'preparing' | 'shipped' | 'delivered'
 
 export type Order = {
   id: string
@@ -36,6 +38,7 @@ export type Order = {
   status: OrderStatus
   createdAt: string
   updatedAt: string
+  formattedCreatedAt?: string
 }
 
 type Props = {
@@ -51,14 +54,6 @@ const statuses: { value: OrderStatus; label: string; icon: typeof Package }[] = 
   { value: 'delivered', label: 'Teslim edildi', icon: CheckCircle2 },
 ]
 
-const dateTime = new Intl.DateTimeFormat('tr-TR', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-  timeZone: 'Europe/Istanbul',
-})
 const currency = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' })
 
 function statusMessage(order: Pick<Order, 'customerName' | 'deliveryCode' | 'status'>) {
@@ -71,9 +66,9 @@ function statusMessage(order: Pick<Order, 'customerName' | 'deliveryCode' | 'sta
   return `Sayın ${name}, siparişiniz teslim edilmiştir. Mutlu günlerde kullanın.`
 }
 
-function formatDate(value: string) {
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '—' : dateTime.format(date)
+function formatDate(order: Order) {
+  if (order.formattedCreatedAt) return order.formattedCreatedAt
+  return formatOrderDate(order.createdAt)
 }
 
 export function OrdersManagement({ user, customers, initialOrders }: Props) {
@@ -293,7 +288,7 @@ export function OrdersManagement({ user, customers, initialOrders }: Props) {
                   const StatusIcon = currentStatus.icon
                   return (
                     <article className="order-card" key={order.id}>
-                      <div className="order-card-main"><div className="order-card-title"><span className={`order-status-icon status-${order.status}`}><StatusIcon /></span><div><h3>{order.itemName}</h3><p suppressHydrationWarning>{order.customerName} <span>·</span> <time dateTime={order.createdAt} suppressHydrationWarning>{formatDate(order.createdAt)}</time></p></div></div><strong className="order-amount">{currency.format(order.amount)}</strong></div>
+                      <div className="order-card-main"><div className="order-card-title"><span className={`order-status-icon status-${order.status}`}><StatusIcon /></span><div><h3>{order.itemName}</h3><p suppressHydrationWarning>{order.customerName} <span>·</span> <time dateTime={order.createdAt} suppressHydrationWarning>{formatDate(order)}</time></p></div></div><strong className="order-amount">{currency.format(order.amount)}</strong></div>
                       <div className="order-card-details">
                         <span className={`order-status-badge status-${order.status}`}>{currentStatus.label}</span>
                         <label className="order-status-control"><span>Durumu güncelle</span><select aria-label={`${order.itemName} sipariş durumunu güncelle`} value={order.status} disabled={busy} onChange={(event) => changeStatus(order, event.target.value as OrderStatus)}>{statuses.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}</select></label>

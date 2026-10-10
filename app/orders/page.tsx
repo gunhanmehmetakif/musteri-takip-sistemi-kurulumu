@@ -2,6 +2,7 @@ import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { OrdersManagement, type Customer, type Order } from '@/components/orders-management'
 import { getAuth } from '@/lib/auth'
+import { formatOrderDate } from '@/lib/date'
 import { ensureDatabaseSchema, pool } from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
@@ -46,6 +47,7 @@ export default async function OrdersPage() {
     amount: Number(row.amount),
     createdAt: new Date(row.createdAt).toISOString(),
     updatedAt: new Date(row.updatedAt).toISOString(),
+    formattedCreatedAt: formatOrderDate(row.createdAt),
   }))
 
   return (

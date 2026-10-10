@@ -1,4 +1,5 @@
 import { headers } from 'next/headers'
+import { formatOrderDate } from '@/lib/date'
 import { ensureDatabaseSchema, getSessionUserId, jsonError, pool } from '@/lib/db'
 
 export const runtime = 'nodejs'
@@ -12,6 +13,7 @@ function serializeOrder(row: Record<string, unknown>) {
     amount: Number(row.amount),
     createdAt: new Date(row.createdAt as string | Date).toISOString(),
     updatedAt: new Date(row.updatedAt as string | Date).toISOString(),
+    formattedCreatedAt: formatOrderDate(row.createdAt as string | Date),
   }
 }
 
