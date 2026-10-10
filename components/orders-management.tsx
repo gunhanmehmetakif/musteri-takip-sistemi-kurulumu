@@ -89,9 +89,33 @@ export function OrdersManagement({ user, customers, initialOrders }: Props) {
   const [smsError, setSmsError] = useState('')
   const [form, setForm] = useState({ customerId: '', itemName: '', amount: '', deliveryCode: '' })
 
+  async function sendSmsNotification(targetOrder: Order) {
+    if (!targetOrder.customerPhone) {
+      return { ok: false, reason: 'Müşteri telefonu kayıtlı değil.' }
+    }
+    try {
+      const response = await fetch('/api/sms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerIds: [targetOrder.customerId],
+          message: statusMessage(targetOrder),
+          sender: sender || 'MUSTERI360',
+          consentConfirmed: true,
+          isSimulation,
+        }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'SMS iletilemedi.')
+      return { ok: true, result }
+    } catch (cause) {
+      return { ok: false, reason: cause instanceof Error ? cause.message : 'SMS hatası.' }
+    }
+  }
+
   function openOrderSms(order: Order) {
     if (!order.customerPhone) {
-      setNotice(`${order.customerName} için telefon numarası kayıtlı değil; sipariş durumu güncellendi, SMS hazırlanamadı.`)
+      setNotice(`${order.customerName} için telefon numarası kayıtlı değil; SMS hazırlanamadı.`)
       return
     }
     setSmsOrder(order)
@@ -116,8 +140,18 @@ export function OrdersManagement({ user, customers, initialOrders }: Props) {
       setOrders((current) => [order, ...current])
       setForm({ customerId: '', itemName: '', amount: '', deliveryCode: '' })
       setIsFormOpen(false)
-      setNotice('Sipariş kaydedildi. Müşteriye hazır bilgilendirme SMS metni oluşturuldu.')
-      openOrderSms(order)
+
+      // Tam otomatik SMS gönderimi
+      if (order.customerPhone) {
+        const smsResult = await sendSmsNotification(order)
+        if (smsResult.ok) {
+          setNotice(`Sipariş oluşturuldu ve ${order.customerName} müşterisine otomatik bilgilendirme SMS'i başarıyla gönderildi${isSimulation ? ' (Test Modu)' : ''}.`)
+        } else {
+          setNotice(`Sipariş oluşturuldu, ancak otomatik SMS iletilemedi: ${smsResult.reason}`)
+        }
+      } else {
+        setNotice('Sipariş kaydedildi. (Müşterinin telefon numarası olmadığı için otomatik SMS gönderilemedi).')
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Sipariş kaydedilemedi.')
     } finally {
@@ -140,8 +174,19 @@ export function OrdersManagement({ user, customers, initialOrders }: Props) {
       if (!response.ok) throw new Error(result.error || 'Sipariş durumu güncellenemedi.')
       const updatedOrder = result.order as Order
       setOrders((current) => current.map((item) => item.id === updatedOrder.id ? updatedOrder : item))
-      setNotice('Sipariş durumu güncellendi. SMS metni gönderim için hazırlandı.')
-      openOrderSms(updatedOrder)
+
+      const statusLabel = statuses.find((s) => s.value === status)?.label || status
+      // Tam otomatik SMS gönderimi
+      if (updatedOrder.customerPhone) {
+        const smsResult = await sendSmsNotification(updatedOrder)
+        if (smsResult.ok) {
+          setNotice(`Durum "${statusLabel}" olarak güncellendi ve müşteriye otomatik SMS gönderildi${isSimulation ? ' (Test Modu)' : ''}.`)
+        } else {
+          setNotice(`Durum "${statusLabel}" yapıldı, ancak SMS gönderilemedi: ${smsResult.reason}`)
+        }
+      } else {
+        setNotice(`Sipariş durumu "${statusLabel}" yapıldı. (Müşteri telefonu kayıtlı olmadığı için SMS gönderilemedi).`)
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Sipariş durumu güncellenemedi.')
     } finally {
@@ -231,9 +276,15 @@ export function OrdersManagement({ user, customers, initialOrders }: Props) {
           {error && <div className="order-error" role="alert">{error}</div>}
 
           <section className="customer-panel order-panel" aria-labelledby="orders-title">
-            <div className="panel-heading"><div><h2 id="orders-title">Sipariş listeniz</h2><p>Sipariş durumu değişince müşteriye uygun SMS metni hazırlanır.</p></div><span className="order-total">{orders.length} sipariş</span></div>
+            <div className="panel-heading">
+              <div>
+                <h2 id="orders-title">Sipariş listeniz</h2>
+                <p>Otomatik SMS aktif: Sipariş oluşturulduğunda ve durum güncellendiğinde müşteriye SMS anında iletilir.</p>
+              </div>
+              <span className="order-total">{orders.length} sipariş</span>
+            </div>
             {!orders.length ? (
-              <div className="empty-state"><span className="empty-icon"><Package /></span><strong>Henüz sipariş yok</strong><p>İlk siparişinizi kaydedin; müşteriye özel bilgilendirme metni otomatik oluşturulsun.</p>{customers.length > 0 && <button className="primary-button" onClick={() => setIsFormOpen(true)}><Plus /> Sipariş oluştur</button>}{!customers.length && <a className="secondary-button" href="/">Önce müşteri ekleyin</a>}</div>
+              <div className="empty-state"><span className="empty-icon"><Package /></span><strong>Henüz sipariş yok</strong><p>İlk siparişinizi kaydedin; müşteriye otomatik bilgilendirme SMS&apos;i anında gönderilsin.</p>{customers.length > 0 && <button className="primary-button" onClick={() => setIsFormOpen(true)}><Plus /> Sipariş oluştur</button>}{!customers.length && <a className="secondary-button" href="/">Önce müşteri ekleyin</a>}</div>
             ) : (
               <div className="order-list">
                 {orders.map((order) => {
@@ -246,9 +297,9 @@ export function OrdersManagement({ user, customers, initialOrders }: Props) {
                         <span className={`order-status-badge status-${order.status}`}>{currentStatus.label}</span>
                         <label className="order-status-control"><span>Durumu güncelle</span><select aria-label={`${order.itemName} sipariş durumunu güncelle`} value={order.status} disabled={busy} onChange={(event) => changeStatus(order, event.target.value as OrderStatus)}>{statuses.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}</select></label>
                         <span className="delivery-code">Teslim kodu: <strong>{order.deliveryCode || '*****'}</strong></span>
-                        <button className="secondary-button order-sms-button" onClick={() => openOrderSms(order)} disabled={!order.customerPhone}><Send /> SMS metni</button>
+                        <button className="secondary-button order-sms-button" onClick={() => openOrderSms(order)} disabled={!order.customerPhone}><Send /> SMS önizle</button>
                       </div>
-                      <div className="order-sms-preview"><span>Hazır SMS</span><p>{statusMessage(order)}</p></div>
+                      <div className="order-sms-preview"><span>Hazır SMS (Otomatik Gönderilir)</span><p>{statusMessage(order)}</p></div>
                     </article>
                   )
                 })}
