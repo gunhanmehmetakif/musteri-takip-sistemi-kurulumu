@@ -293,7 +293,7 @@ export function OrdersManagement({ user, customers, initialOrders }: Props) {
                   const StatusIcon = currentStatus.icon
                   return (
                     <article className="order-card" key={order.id}>
-                      <div className="order-card-main"><div className="order-card-title"><span className={`order-status-icon status-${order.status}`}><StatusIcon /></span><div><h3>{order.itemName}</h3><p>{order.customerName} <span>·</span> <span suppressHydrationWarning>{formatDate(order.createdAt)}</span></p></div></div><strong className="order-amount">{currency.format(order.amount)}</strong></div>
+                      <div className="order-card-main"><div className="order-card-title"><span className={`order-status-icon status-${order.status}`}><StatusIcon /></span><div><h3>{order.itemName}</h3><p suppressHydrationWarning>{order.customerName} <span>·</span> <time dateTime={order.createdAt} suppressHydrationWarning>{formatDate(order.createdAt)}</time></p></div></div><strong className="order-amount">{currency.format(order.amount)}</strong></div>
                       <div className="order-card-details">
                         <span className={`order-status-badge status-${order.status}`}>{currentStatus.label}</span>
                         <label className="order-status-control"><span>Durumu güncelle</span><select aria-label={`${order.itemName} sipariş durumunu güncelle`} value={order.status} disabled={busy} onChange={(event) => changeStatus(order, event.target.value as OrderStatus)}>{statuses.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}</select></label>
