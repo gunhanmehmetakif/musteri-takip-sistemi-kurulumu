@@ -41,7 +41,9 @@ export async function POST(request: Request) {
   const body = input as Record<string, unknown>
   const customerIds = Array.isArray(body.customerIds) ? [...new Set(body.customerIds)] : []
   const message = typeof body.message === 'string' ? body.message.trim() : ''
-  const sender = typeof body.sender === 'string' ? body.sender.trim() : ''
+  const isSimulation = body.isSimulation === true || body.simulation === true
+  const rawSender = typeof body.sender === 'string' ? body.sender.trim() : ''
+  const sender = rawSender || (isSimulation ? 'MUSTERI360' : '')
 
   if (body.consentConfirmed !== true) return jsonError('SMS göndermeden önce alıcı izinlerini doğrulayın.', 400)
   if (customerIds.length === 0 || customerIds.length > maxRecipients || customerIds.some((id) => typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))) {
@@ -51,7 +53,7 @@ export async function POST(request: Request) {
     return jsonError('Mesaj 1 ile 1000 karakter arasında olmalı ve geçerli karakterler içermelidir.', 400)
   }
   if (sender.length < 3 || sender.length > 11 || !/^[\p{L}\p{N} ]+$/u.test(sender)) {
-    return jsonError('Netgsm hesabınızda onaylı, 3–11 karakterlik geçerli bir gönderici başlığı girin.', 400)
+    return jsonError('Netgsm hesabınızda onaylı, 3–11 karakterlik geçerli bir gönderici başlığı girin (veya test modunu seçin).', 400)
   }
 
   const result = await pool.query(
@@ -68,11 +70,21 @@ export async function POST(request: Request) {
     return jsonError('Seçilen müşterilerden birinin telefonu geçersiz. Türkiye cep numaralarını 05xx xxx xx xx biçiminde kontrol edin.', 400)
   }
 
+  if (isSimulation) {
+    return Response.json({
+      sent: messages.length,
+      simulation: true,
+      jobId: `TEST-${Math.floor(100000 + Math.random() * 900000)}`,
+      sender,
+      message: 'Test modunda SMS gönderimi simüle edildi.',
+    })
+  }
+
   try {
     const token = await getToken(connector, { subject: { type: 'app' } })
     const authorization = netgsmAuthorization(token)
     if (!authorization) {
-      return jsonError('Netgsm Connect kimlik bilgisi hatalı biçimde kayıtlı. Bağlantı anahtarı Netgsm kullanıcı kodu ve parolasını `kullanıcıKodu:parola` biçiminde içermelidir.', 502)
+      return jsonError('Netgsm Connect kimlik bilgisi hatalı veya eksik. Henüz Netgsm aboneliğiniz yoksa SMS ekranında "Test / Simülasyon Modu" seçeneğiyle sistemi test edebilirsiniz.', 502)
     }
 
     const response = await fetch('https://api.netgsm.com.tr/sms/rest/v2/send', {

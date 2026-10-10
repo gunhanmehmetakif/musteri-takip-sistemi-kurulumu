@@ -82,8 +82,9 @@ export function OrdersManagement({ user, customers, initialOrders }: Props) {
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const [smsOrder, setSmsOrder] = useState<Order | null>(null)
-  const [sender, setSender] = useState('')
-  const [consentConfirmed, setConsentConfirmed] = useState(false)
+  const [sender, setSender] = useState('MUSTERI360')
+  const [isSimulation, setIsSimulation] = useState(true)
+  const [consentConfirmed, setConsentConfirmed] = useState(true)
   const [smsBusy, setSmsBusy] = useState(false)
   const [smsError, setSmsError] = useState('')
   const [form, setForm] = useState({ customerId: '', itemName: '', amount: '', deliveryCode: '' })
@@ -94,8 +95,8 @@ export function OrdersManagement({ user, customers, initialOrders }: Props) {
       return
     }
     setSmsOrder(order)
-    setSender('')
-    setConsentConfirmed(false)
+    setSender(isSimulation ? 'MUSTERI360' : '')
+    setConsentConfirmed(true)
     setSmsError('')
   }
 
@@ -160,14 +161,19 @@ export function OrdersManagement({ user, customers, initialOrders }: Props) {
         body: JSON.stringify({
           customerIds: [smsOrder.customerId],
           message: statusMessage(smsOrder),
-          sender,
+          sender: sender || 'MUSTERI360',
           consentConfirmed,
+          isSimulation,
         }),
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'SMS gönderilemedi.')
       setSmsOrder(null)
-      setNotice(`Bilgilendirme SMS'i Netgsm kuyruğuna iletildi${result.jobId ? ` (İş no: ${result.jobId})` : ''}.`)
+      if (result.simulation) {
+        setNotice(`Test Modu: ${smsOrder.customerName} için bilgilendirme SMS'i başarıyla simüle edildi (İş no: ${result.jobId}).`)
+      } else {
+        setNotice(`Bilgilendirme SMS'i Netgsm kuyruğuna iletildi${result.jobId ? ` (İş no: ${result.jobId})` : ''}.`)
+      }
     } catch (cause) {
       setSmsError(cause instanceof Error ? cause.message : 'SMS gönderilirken bir hata oluştu.')
     } finally {
@@ -254,7 +260,7 @@ export function OrdersManagement({ user, customers, initialOrders }: Props) {
 
       {isFormOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setIsFormOpen(false) }}><section className="customer-modal order-modal" role="dialog" aria-modal="true" aria-labelledby="new-order-title"><div className="modal-heading"><div><span className="modal-kicker">YENİ KAYIT</span><h2 id="new-order-title">Sipariş oluştur</h2><p>Müşteriyi ve sipariş bilgilerini girin.</p></div><button className="icon-button" onClick={() => setIsFormOpen(false)} disabled={busy} aria-label="Pencereyi kapat"><X /></button></div>{error && <div className="order-error" role="alert">{error}</div>}<form onSubmit={createOrder}><label>Müşteri <span>*</span><select required value={form.customerId} onChange={(event) => setForm({ ...form, customerId: event.target.value })}><option value="">Müşteri seçin</option>{customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}{customer.phone ? ` · ${customer.phone}` : ''}</option>)}</select></label><label>Ürün veya sipariş açıklaması <span>*</span><input required maxLength={200} value={form.itemName} onChange={(event) => setForm({ ...form, itemName: event.target.value })} placeholder="Örn. Kahve makinesi" /></label><div className="form-row"><label>Sipariş tutarı (TL) <span>*</span><input required type="number" min="0" max="9999999999.99" step="0.01" value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} placeholder="0,00" /></label><label>Teslimat kodu<input maxLength={80} value={form.deliveryCode} onChange={(event) => setForm({ ...form, deliveryCode: event.target.value })} placeholder="Varsayılan: *****" /></label></div><div className="modal-footer"><button type="button" className="secondary-button" onClick={() => setIsFormOpen(false)} disabled={busy}>Vazgeç</button><button className="primary-button" disabled={busy}>{busy ? 'Kaydediliyor…' : <><Plus /> Siparişi kaydet</>}</button></div></form></section></div>}
 
-      {smsOrder && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !smsBusy) setSmsOrder(null) }}><section className="customer-modal sms-modal" role="dialog" aria-modal="true" aria-labelledby="order-sms-title"><div className="modal-heading"><div><span className="modal-kicker">SİPARİŞ BİLGİLENDİRMESİ</span><h2 id="order-sms-title">SMS metni hazır</h2><p>{smsOrder.customerName} · {smsOrder.customerPhone}</p></div><button className="icon-button" onClick={() => setSmsOrder(null)} disabled={smsBusy} aria-label="Pencereyi kapat"><X /></button></div>{smsError && <div className="sms-error" role="alert">{smsError}</div>}<form onSubmit={sendOrderSms}><label>Gönderici başlığı<input required minLength={3} maxLength={11} value={sender} onChange={(event) => setSender(event.target.value)} placeholder="Netgsm hesabınızda onaylı başlık" /></label><label>Otomatik mesaj<textarea readOnly rows={3} value={statusMessage(smsOrder)} aria-label="Otomatik sipariş SMS metni" /></label><label className="sms-consent"><input type="checkbox" required checked={consentConfirmed} onChange={(event) => setConsentConfirmed(event.target.checked)} />Bu müşteriden bilgilendirme SMS&apos;i göndermek için gerekli izne sahip olduğumu onaylıyorum.</label><p className="sms-legal-note">SMS yalnızca bu düğmeye bastığınızda gönderilir. Gönderim için Netgsm hesabınızda onaylı gönderici başlığınız ve geçerli müşteri izni bulunmalıdır.</p><div className="modal-footer"><button type="button" className="secondary-button" onClick={() => setSmsOrder(null)} disabled={smsBusy}>Şimdi değil</button><button className="primary-button" disabled={smsBusy || !consentConfirmed}>{smsBusy ? 'Gönderiliyor…' : <><Send /> SMS gönder</>}</button></div></form></section></div>}
+      {smsOrder && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !smsBusy) setSmsOrder(null) }}><section className="customer-modal sms-modal" role="dialog" aria-modal="true" aria-labelledby="order-sms-title"><div className="modal-heading"><div><span className="modal-kicker">SİPARİŞ BİLGİLENDİRMESİ</span><h2 id="order-sms-title">SMS metni hazır</h2><p>{smsOrder.customerName} · {smsOrder.customerPhone}</p></div><button className="icon-button" onClick={() => setSmsOrder(null)} disabled={smsBusy} aria-label="Pencereyi kapat"><X /></button></div>{smsError && <div className="sms-error" role="alert">{smsError}</div>}<form onSubmit={sendOrderSms}><div className="sms-mode-toggle"><label><input type="checkbox" checked={isSimulation} onChange={(event) => { const next = event.target.checked; setIsSimulation(next); if (next && !sender) setSender('MUSTERI360'); }} /><div><strong>Test / Simülasyon modu (Önerilen)</strong><span>Netgsm aboneliğiniz yoksa test modunda mesaj gönderimini güvenle simüle edin.</span></div></label></div><label>Gönderici başlığı {isSimulation && <span className="simulation-badge">Simülasyon</span>}<input required minLength={3} maxLength={11} value={sender} onChange={(event) => setSender(event.target.value)} placeholder={isSimulation ? 'Örn. MUSTERI360' : 'Netgsm hesabınızda onaylı başlık'} /></label><label>Otomatik mesaj<textarea readOnly rows={3} value={statusMessage(smsOrder)} aria-label="Otomatik sipariş SMS metni" /></label><label className="sms-consent"><input type="checkbox" required checked={consentConfirmed} onChange={(event) => setConsentConfirmed(event.target.checked)} />Bu müşteriden bilgilendirme SMS&apos;i göndermek için gerekli izne sahip olduğumu onaylıyorum.</label><p className="sms-legal-note">{isSimulation ? 'Test modu etkin: Netgsm üzerinden gerçek gönderim yapılmaz, faturanıza yansımaz.' : 'SMS yalnızca bu düğmeye bastığınızda gönderilir. Gönderim için Netgsm hesabınızda onaylı gönderici başlığınız ve geçerli müşteri izni bulunmalıdır.'}</p><div className="modal-footer"><button type="button" className="secondary-button" onClick={() => setSmsOrder(null)} disabled={smsBusy}>Şimdi değil</button><button className="primary-button" disabled={smsBusy || !consentConfirmed}>{smsBusy ? 'Gönderiliyor…' : <><Send /> {isSimulation ? 'Test SMS gönder' : 'SMS gönder'}</>}</button></div></form></section></div>}
     </div>
   )
 }
