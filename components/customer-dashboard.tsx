@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from 'react'
 import Papa from 'papaparse'
 import {
   ArrowDownWideNarrow,
+  ArrowLeftRight,
   ArrowUpDown,
   ArrowUpRight,
   AtSign,
@@ -14,30 +15,44 @@ import {
   CircleDollarSign,
   CloudUpload,
   Download,
+  History,
   LayoutDashboard,
   LogOut,
   Mail,
-  Send,
   MoreHorizontal,
+  Pencil,
+  Phone,
   Plus,
+  RotateCcw,
   Search,
+  Send,
+  ShoppingBag,
   SlidersHorizontal,
   Sparkles,
   Trash2,
   Users,
   X,
-  Phone,
 } from 'lucide-react'
 import { authClient } from '@/lib/auth-client'
-import { formatCustomerDate } from '@/lib/date'
+import { formatCustomerDate, formatTransactionDate } from '@/lib/date'
 
-type Customer = {
+export type Customer = {
   id: string
   name: string
   email: string | null
   phone: string | null
   company: string | null
   totalPurchase: number
+  createdAt: string
+}
+
+export type CustomerTransaction = {
+  id: string
+  customerId: string
+  type: 'purchase' | 'return' | 'exchange'
+  itemName: string
+  amount: number
+  note: string | null
   createdAt: string
 }
 
@@ -63,6 +78,20 @@ export function CustomerDashboard({ user, initialCustomers }: Props) {
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [form, setForm] = useState<CustomerInput>({ name: '', email: '', phone: '', company: '', totalPurchase: 0 })
+
+  // Müşteri Düzenleme Durumu
+  const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null)
+  const [editForm, setEditForm] = useState<CustomerInput>({ name: '', email: '', phone: '', company: '', totalPurchase: 0 })
+  const [editError, setEditError] = useState('')
+
+  // Alışveriş / İade / Değişim Durumu
+  const [txCustomer, setTxCustomer] = useState<Customer | null>(null)
+  const [txType, setTxType] = useState<'purchase' | 'return' | 'exchange'>('purchase')
+  const [txForm, setTxForm] = useState({ itemName: '', amount: '', note: '' })
+  const [txHistory, setTxHistory] = useState<CustomerTransaction[]>([])
+  const [txLoadingHistory, setTxLoadingHistory] = useState(false)
+  const [txError, setTxError] = useState('')
+
   const smsRecipients = customers.filter((customer) => customer.phone?.trim())
   const selectedSmsCount = smsCustomerIds.length
   const smsCharacterCount = Array.from(smsMessage).length
@@ -145,6 +174,95 @@ export function CustomerDashboard({ user, initialCustomers }: Props) {
     } else setNotice('Müşteri silinemedi. Lütfen tekrar deneyin.')
   }
 
+  function openEditCustomer(customer: Customer) {
+    setEditingCustomer(customer)
+    setEditForm({
+      name: customer.name,
+      email: customer.email || '',
+      phone: customer.phone || '',
+      company: customer.company || '',
+      totalPurchase: customer.totalPurchase,
+    })
+    setEditError('')
+  }
+
+  async function handleUpdateCustomer(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!editingCustomer) return
+    setBusy(true)
+    setEditError('')
+    try {
+      const response = await fetch(`/api/customers/${editingCustomer.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(editForm),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'Müşteri güncellenemedi.')
+      setCustomers((current) => current.map((item) => (item.id === editingCustomer.id ? result.customer : item)))
+      setEditingCustomer(null)
+      setNotice(`${result.customer.name} müşterisinin iletişim ve kayıt bilgileri başarıyla güncellendi.`)
+    } catch (error) {
+      setEditError(error instanceof Error ? error.message : 'Güncelleme sırasında bir hata oluştu.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function openTransactionModal(customer: Customer) {
+    setTxCustomer(customer)
+    setTxType('purchase')
+    setTxForm({ itemName: '', amount: '', note: '' })
+    setTxError('')
+    setTxLoadingHistory(true)
+    try {
+      const res = await fetch(`/api/customers/${customer.id}/transactions`)
+      const data = await res.json()
+      if (res.ok && Array.isArray(data.transactions)) {
+        setTxHistory(data.transactions)
+      } else {
+        setTxHistory([])
+      }
+    } catch {
+      setTxHistory([])
+    } finally {
+      setTxLoadingHistory(false)
+    }
+  }
+
+  async function handleSaveTransaction(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!txCustomer) return
+    setBusy(true)
+    setTxError('')
+    try {
+      const response = await fetch(`/api/customers/${txCustomer.id}/transactions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: txType,
+          itemName: txForm.itemName,
+          amount: Number(txForm.amount || 0),
+          note: txForm.note,
+        }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'İşlem kaydedilemedi.')
+
+      setCustomers((current) => current.map((item) => (item.id === txCustomer.id ? result.customer : item)))
+      setTxCustomer(result.customer)
+      setTxHistory((current) => [result.transaction, ...current])
+      setTxForm({ itemName: '', amount: '', note: '' })
+
+      const label = txType === 'purchase' ? 'Alışveriş' : txType === 'return' ? 'Ürün İadesi' : 'Ürün Değişimi'
+      setNotice(`${result.customer.name} için ${label} işlemi kaydedildi ve hesap bakiyesi güncellendi.`)
+    } catch (error) {
+      setTxError(error instanceof Error ? error.message : 'İşlem sırasında bir hata oluştu.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   function importCsv(file?: File) {
     if (!file) return
     Papa.parse<Record<string, string>>(file, {
@@ -208,8 +326,8 @@ export function CustomerDashboard({ user, initialCustomers }: Props) {
             <div className="panel-heading"><div><h2>Müşteri listeniz</h2><p>Tüm müşteri bilgileri ve alışveriş geçmişi özeti</p></div><div className="panel-actions"><button className="secondary-button template-button" onClick={downloadTemplate}><Download /> Şablon</button><button className="secondary-button" onClick={() => fileInput.current?.click()} disabled={busy}><CloudUpload /> CSV aktar</button><input ref={fileInput} type="file" accept=".csv,text/csv" className="sr-only" aria-label="CSV müşteri dosyası seç" onChange={(event) => importCsv(event.target.files?.[0])} /><button className="secondary-button sms-open-button" onClick={() => openSmsComposer()} disabled={!smsRecipients.length}><Send /> SMS gönder</button><button className="primary-button panel-add" onClick={() => setIsFormOpen(true)}><Plus /> Ekle</button></div></div>
             <div className="toolbar"><label className="search-box"><Search /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="İsim, e-posta veya telefon ara..." aria-label="Müşteri ara" />{search && <button onClick={() => setSearch('')} aria-label="Aramayı temizle"><X /></button>}</label><div className="toolbar-controls"><div className="filter-control"><SlidersHorizontal /><select aria-label="Müşteri filtresi" value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)}><option value="all">Tüm müşteriler</option><option value="vip">VIP müşteriler</option><option value="recent">Yeni eklenenler</option></select><ChevronDown /></div><div className="filter-control sort-control"><ArrowUpDown /><select aria-label="Sıralama ölçütü" value={sortBy} onChange={(event) => setSortBy(event.target.value as typeof sortBy)}><option value="purchase">Alışveriş tutarı</option><option value="recent">En yeni</option><option value="name">İsim (A–Z)</option></select><ChevronDown /></div></div></div>
             {notice && <div className="notice" role="status"><Check /> {notice}<button aria-label="Bildirimi kapat" onClick={() => setNotice('')}><X /></button></div>}
-            <div className="table-wrap"><table><thead><tr><th>MÜŞTERİ</th><th>İLETİŞİM BİLGİLERİ</th><th>ŞİRKET</th><th>TOPLAM ALIŞVERİŞ</th><th>KAYIT TARİHİ</th><th><span className="sr-only">İşlemler</span></th></tr></thead><tbody>
-              {filteredCustomers.map((customer, index) => <tr key={customer.id}><td><div className="customer-cell"><div className={`customer-avatar avatar-${index % 5}`}>{customer.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toLocaleUpperCase('tr-TR')}</div><div className="customer-name"><strong>{customer.name}</strong>{customer.totalPurchase >= 10000 && <span className="vip-badge"><Sparkles /> VIP</span>}</div></div></td><td><div className="contact-cell">{customer.email && <a href={`mailto:${customer.email}`}><Mail />{customer.email}</a>}{customer.phone && <div className="contact-phone"><span className="contact-phone-number"><Phone />{customer.phone}</span><button type="button" className="contact-sms-button" onClick={() => openSmsComposer(customer.id)} aria-label={`${customer.name} müşterisine SMS gönder`}><Send /> SMS</button><a className="contact-call-button" href={`tel:${customer.phone}`} aria-label={`${customer.name} müşterisini ara`}>Ara</a></div>}{!customer.email && !customer.phone && <span className="muted">Bilgi eklenmemiş</span>}</div></td><td><span className="company-label">{customer.company || '—'}</span></td><td><strong className="purchase-value">{currency.format(customer.totalPurchase)} TL</strong></td><td><span className="date-label" suppressHydrationWarning>{formatCustomerDate(customer.createdAt)}</span></td><td><button className="icon-button row-menu" aria-label={`${customer.name} müşterisini sil`} onClick={() => deleteCustomer(customer)}><Trash2 /></button></td></tr>)}
+            <div className="table-wrap"><table><thead><tr><th>MÜŞTERİ</th><th>İLETİŞİM BİLGİLERİ</th><th>ŞİRKET</th><th>TOPLAM ALIŞVERİŞ</th><th>KAYIT TARİHİ</th><th>İŞLEMLER</th></tr></thead><tbody>
+              {filteredCustomers.map((customer, index) => <tr key={customer.id}><td><div className="customer-cell"><div className={`customer-avatar avatar-${index % 5}`}>{customer.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toLocaleUpperCase('tr-TR')}</div><div className="customer-name"><strong>{customer.name}</strong>{customer.totalPurchase >= 10000 && <span className="vip-badge"><Sparkles /> VIP</span>}</div></div></td><td><div className="contact-cell">{customer.email && <a href={`mailto:${customer.email}`}><Mail />{customer.email}</a>}{customer.phone && <div className="contact-phone"><span className="contact-phone-number"><Phone />{customer.phone}</span><button type="button" className="contact-sms-button" onClick={() => openSmsComposer(customer.id)} aria-label={`${customer.name} müşterisine SMS gönder`}><Send /> SMS</button><a className="contact-call-button" href={`tel:${customer.phone}`} aria-label={`${customer.name} müşterisini ara`}>Ara</a></div>}{!customer.email && !customer.phone && <span className="muted">Bilgi eklenmemiş</span>}</div></td><td><span className="company-label">{customer.company || '—'}</span></td><td><strong className="purchase-value">{currency.format(customer.totalPurchase)} TL</strong></td><td><span className="date-label" suppressHydrationWarning>{formatCustomerDate(customer.createdAt)}</span></td><td><div className="row-actions"><button type="button" className="row-action-btn edit-btn" onClick={() => openEditCustomer(customer)} title="Telefon, e-posta ve müşteri bilgilerini düzenle"><Pencil /> Düzenle</button><button type="button" className="row-action-btn tx-btn" onClick={() => openTransactionModal(customer)} title="Alışveriş, iade veya değişim işlemi kaydet"><ArrowLeftRight /> İşlem Yap</button><button className="icon-button row-menu" aria-label={`${customer.name} müşterisini sil`} onClick={() => deleteCustomer(customer)} title="Müşteriyi sil"><Trash2 /></button></div></td></tr>)}
               {filteredCustomers.length === 0 && <tr><td colSpan={6}><div className="empty-state"><span className="empty-icon"><Users /></span><strong>{customers.length ? 'Eşleşen müşteri bulunamadı' : 'İlk müşterinizi ekleyin'}</strong><p>{customers.length ? 'Arama veya filtre ölçütlerinizi değiştirebilirsiniz.' : 'Manuel olarak ekleyin veya CSV dosyanızdan içe aktarın.'}</p>{!customers.length && <button className="primary-button" onClick={() => setIsFormOpen(true)}><Plus /> Müşteri ekle</button>}</div></td></tr>}
             </tbody></table></div>
             <footer className="table-footer"><span><strong>{filteredCustomers.length}</strong> müşteri gösteriliyor</span><span>Sıralama: <strong>{sortBy === 'purchase' ? 'Alışveriş tutarı' : sortBy === 'name' ? 'İsim' : 'En yeni'}</strong></span></footer>
@@ -321,6 +439,257 @@ export function CustomerDashboard({ user, initialCustomers }: Props) {
           </section>
         </div>
       )}
+
+      {editingCustomer && (
+        <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setEditingCustomer(null) }}>
+          <section className="customer-modal" role="dialog" aria-modal="true" aria-labelledby="edit-modal-title">
+            <div className="modal-heading">
+              <div>
+                <span className="modal-kicker">MÜŞTERİ BİLGİLERİ</span>
+                <h2 id="edit-modal-title">Bilgileri Düzenle</h2>
+                <p>{editingCustomer.name} müşterisine ait telefon, e-posta ve diğer bilgileri güncelleyin.</p>
+              </div>
+              <button className="icon-button" onClick={() => setEditingCustomer(null)} disabled={busy} aria-label="Pencereyi kapat"><X /></button>
+            </div>
+            {editError && <div className="sms-error" role="alert">{editError}</div>}
+            <form onSubmit={handleUpdateCustomer}>
+              <label>
+                Ad soyad <span>*</span>
+                <input
+                  required
+                  maxLength={120}
+                  value={editForm.name}
+                  onChange={(event) => setEditForm({ ...editForm, name: event.target.value })}
+                  placeholder="Örn. Deniz Yılmaz"
+                />
+              </label>
+              <div className="form-row">
+                <label>
+                  E-posta
+                  <input
+                    type="email"
+                    maxLength={254}
+                    value={editForm.email || ''}
+                    onChange={(event) => setEditForm({ ...editForm, email: event.target.value })}
+                    placeholder="deniz@ornek.com"
+                  />
+                </label>
+                <label>
+                  Telefon (SMS ve İletişim için)
+                  <input
+                    type="tel"
+                    maxLength={40}
+                    value={editForm.phone || ''}
+                    onChange={(event) => setEditForm({ ...editForm, phone: event.target.value })}
+                    placeholder="05xx xxx xx xx"
+                  />
+                </label>
+              </div>
+              <label>
+                Şirket / Unvan
+                <input
+                  maxLength={160}
+                  value={editForm.company || ''}
+                  onChange={(event) => setEditForm({ ...editForm, company: event.target.value })}
+                  placeholder="Şirket adı (isteğe bağlı)"
+                />
+              </label>
+              <label>
+                Toplam alışveriş tutarı
+                <div className="amount-input">
+                  <span>TL</span>
+                  <input
+                    type="number"
+                    min="0"
+                    max="1000000000"
+                    step="0.01"
+                    value={editForm.totalPurchase}
+                    onChange={(event) => setEditForm({ ...editForm, totalPurchase: Number(event.target.value) })}
+                  />
+                </div>
+              </label>
+              <div className="modal-footer">
+                <button type="button" className="secondary-button" onClick={() => setEditingCustomer(null)} disabled={busy}>Vazgeç</button>
+                <button className="primary-button" disabled={busy}>
+                  {busy ? 'Güncelleniyor…' : <><Check /> Değişiklikleri kaydet</>}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {txCustomer && (
+        <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setTxCustomer(null) }}>
+          <section className="customer-modal tx-modal" role="dialog" aria-modal="true" aria-labelledby="tx-modal-title">
+            <div className="modal-heading">
+              <div>
+                <span className="modal-kicker">MÜŞTERİ İŞLEMLERİ</span>
+                <h2 id="tx-modal-title">{txCustomer.name}</h2>
+                <p>Alışveriş (satış), ürün iadesi veya değişim kaydı ekleyin.</p>
+              </div>
+              <button className="icon-button" onClick={() => setTxCustomer(null)} disabled={busy} aria-label="Pencereyi kapat"><X /></button>
+            </div>
+
+            <div className="customer-meta-banner">
+              <div>Toplam Alışveriş: <strong>{currency.format(txCustomer.totalPurchase)} TL</strong></div>
+              <div>Telefon: <strong>{txCustomer.phone || 'Kayıtlı değil'}</strong></div>
+              <div>E-posta: <strong>{txCustomer.email || 'Kayıtlı değil'}</strong></div>
+            </div>
+
+            <div className="tx-tabs" role="tablist" aria-label="İşlem türü">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={txType === 'purchase'}
+                className={`tx-tab ${txType === 'purchase' ? 'active-purchase' : ''}`}
+                onClick={() => setTxType('purchase')}
+              >
+                <ShoppingBag /> Yeni Alışveriş
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={txType === 'return'}
+                className={`tx-tab ${txType === 'return' ? 'active-return' : ''}`}
+                onClick={() => setTxType('return')}
+              >
+                <RotateCcw /> Ürün İadesi
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={txType === 'exchange'}
+                className={`tx-tab ${txType === 'exchange' ? 'active-exchange' : ''}`}
+                onClick={() => setTxType('exchange')}
+              >
+                <ArrowLeftRight /> Ürün Değişimi
+              </button>
+            </div>
+
+            {txType === 'purchase' && (
+              <div className="tx-type-hint hint-purchase">
+                <strong>Alışveriş (Satış):</strong> Girilen tutar müşterinin toplam alışveriş bakiyesine otomatik eklenir.
+              </div>
+            )}
+            {txType === 'return' && (
+              <div className="tx-type-hint hint-return">
+                <strong>Ürün İadesi:</strong> Girilen iade tutarı müşterinin toplam alışveriş bakiyesinden otomatik düşülür.
+              </div>
+            )}
+            {txType === 'exchange' && (
+              <div className="tx-type-hint hint-exchange">
+                <strong>Ürün Değişimi:</strong> Ürün değişimi kaydedilir; fiyat farkı varsa bakiyeye otomatik yansıtılır.
+              </div>
+            )}
+
+            {txError && <div className="sms-error" role="alert">{txError}</div>}
+
+            <form onSubmit={handleSaveTransaction}>
+              <label>
+                {txType === 'purchase' ? 'Satılan Ürün veya Hizmet' : txType === 'return' ? 'İade Edilen Ürün' : 'Değiştirilen Ürünler (Eski & Yeni)'} <span>*</span>
+                <input
+                  required
+                  maxLength={200}
+                  value={txForm.itemName}
+                  onChange={(event) => setTxForm({ ...txForm, itemName: event.target.value })}
+                  placeholder={
+                    txType === 'purchase'
+                      ? 'Örn. Deri Mont, Web Tasarım Hizmeti...'
+                      : txType === 'return'
+                      ? 'Örn. L Beden Mavi Gömlek'
+                      : 'Örn. 42 Numara Ayakkabı yerine 43 Numara'
+                  }
+                />
+              </label>
+
+              <div className="form-row">
+                <label>
+                  {txType === 'purchase' ? 'Alışveriş Tutarı' : txType === 'return' ? 'İade Tutarı' : 'Fiyat Farkı Tutarı (Varsa)'}
+                  <div className="amount-input">
+                    <span>TL</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max="1000000000"
+                      step="0.01"
+                      required
+                      value={txForm.amount}
+                      onChange={(event) => setTxForm({ ...txForm, amount: event.target.value })}
+                      placeholder="0.00"
+                    />
+                  </div>
+                </label>
+                <label>
+                  {txType === 'purchase' ? 'Fatura / Sipariş Notu' : txType === 'return' ? 'İade Nedeni' : 'Değişim Notu'}
+                  <input
+                    maxLength={500}
+                    value={txForm.note}
+                    onChange={(event) => setTxForm({ ...txForm, note: event.target.value })}
+                    placeholder={
+                      txType === 'purchase'
+                        ? 'Örn. Fatura no: #2041'
+                        : txType === 'return'
+                        ? 'Örn. Beden uymadı, iade alındı'
+                        : 'Örn. Renk / beden değişimi'
+                    }
+                  />
+                </label>
+              </div>
+
+              <div className="modal-footer">
+                <button type="button" className="secondary-button" onClick={() => setTxCustomer(null)} disabled={busy}>Kapat</button>
+                <button className="primary-button" disabled={busy || !txForm.itemName.trim()}>
+                  {busy ? 'Kaydediliyor…' : <><Check /> İşlemi kaydet</>}
+                </button>
+              </div>
+            </form>
+
+            <div className="tx-history-box">
+              <div className="tx-history-heading">
+                <strong>İşlem Geçmişi</strong>
+                <span>{txLoadingHistory ? 'Yükleniyor…' : `${txHistory.length} işlem`}</span>
+              </div>
+              {txHistory.length === 0 ? (
+                <div className="tx-history-empty">
+                  {txLoadingHistory ? 'İşlemler yükleniyor...' : 'Bu müşteriye ait henüz kayıtlı bir alışveriş, iade veya değişim bulunmuyor.'}
+                </div>
+              ) : (
+                <div className="tx-history-list">
+                  {txHistory.map((tx) => (
+                    <div key={tx.id} className="tx-history-item">
+                      <div className="tx-history-item-left">
+                        <span className={`tx-badge tx-badge-${tx.type}`}>
+                          {tx.type === 'purchase' ? 'Alışveriş' : tx.type === 'return' ? 'İade' : 'Değişim'}
+                        </span>
+                        <div className="tx-item-desc">
+                          <strong>{tx.itemName}</strong>
+                          {tx.note && <small>{tx.note}</small>}
+                        </div>
+                      </div>
+                      <div className="tx-history-item-right">
+                        <span
+                          className={`tx-amount ${
+                            tx.type === 'purchase'
+                              ? 'tx-amount-plus'
+                              : tx.type === 'return'
+                              ? 'tx-amount-minus'
+                              : 'tx-amount-neutral'
+                          }`}
+                        >
+                          {tx.type === 'purchase' ? '+' : tx.type === 'return' ? '-' : '±'}
+                          {currency.format(tx.amount)} TL
+                        </span>
+                        <span className="tx-date" suppressHydrationWarning>{formatTransactionDate(tx.createdAt)}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   )
 }
@@ -370,4 +739,4 @@ export function CustomerLogin() {
   return <main className="auth-page"><section className="auth-card"><a className="brand auth-brand" href="#"><span className="brand-mark"><BriefcaseBusiness /></span><span>Müşteri<span className="brand-light">360</span></span></a><div className="auth-intro"><span className="eyebrow"><span className="eyebrow-line" /> MÜŞTERİ İLİŞKİLERİ</span><h1>{mode === 'signup' ? 'Hesabınızı oluşturun' : 'Tekrar hoş geldiniz'}</h1><p>Müşteri listenizi düzenleyin, ilişkilerinizi büyütün.</p></div><form onSubmit={submit}>{mode === 'signup' && <label>Ad soyad<input required autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Adınız Soyadınız" /></label>}<label>E-posta<input type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="siz@ornek.com" /></label><label>Şifre<input type="password" required minLength={8} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="En az 8 karakter" /></label>{error && <p className="auth-error" role="alert">{error}</p>}<button className="primary-button auth-submit" disabled={busy}>{busy ? 'Lütfen bekleyin…' : mode === 'signup' ? 'Ücretsiz hesap oluştur' : 'Giriş yap'}<ArrowUpRight /></button></form><p className="auth-switch">{mode === 'signup' ? 'Zaten hesabınız var mı?' : 'İlk kez mi buradasınız?'} <button onClick={() => { setMode(mode === 'signin' ? 'signup' : 'signin'); setError('') }}>{mode === 'signup' ? 'Giriş yapın' : 'Hesap oluşturun'}</button></p><div className="auth-security"><span><Check /></span> Müşteri verileriniz hesabınıza özel olarak saklanır.</div></section><div className="auth-aside"><div className="aside-orb orb-one"/><div className="aside-orb orb-two"/><span className="aside-mark"><Users /></span><p>İyi ilişkiler,<br /><strong>iyi işlerin başlangıcı.</strong></p><span className="aside-caption">Tüm müşteri ilişkileriniz, tek bir yerde.</span><div className="aside-dots"><span/><span/><span/></div></div></main>
 */
 
-export function SignOutButton() { return <button onClick={() => authClient.signOut().then(() => window.location.reload())}><LogOut /> Çıkış yap</button> }
+export function SignOutButton() { return <button onClick={() => authClient.signOut().then(() => window.location.reload())}><LogOut /> Çık��ş yap</button> }
