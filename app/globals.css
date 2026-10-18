@@ -246,6 +246,35 @@ td { height: 62px; padding: 9px 13px; border-top: 1px solid #f0f2f5; color: #687
 .tx-amount-neutral { color: #2563eb; }
 .tx-date { display: block; color: #94a3b8; font-size: 8px; }
 
+/* PC Phone Link & WhatsApp Direct Sending Styles */
+.contact-wa-button { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 4px; padding: 4px 6px; border: 1px solid #c7f0d8; border-radius: 5px; background: #f0fdf4; color: #15803d; font-size: 9px; font-weight: 650; cursor: pointer; text-decoration: none; }
+.contact-wa-button:hover { border-color: #86efac; background: #dcfce7; color: #166534; }
+.contact-wa-button svg { width: 11px; height: 11px; color: currentColor; }
+
+.quick-send-channels { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 16px; padding: 12px; border: 1px solid #e0e7ff; border-radius: 9px; background: #f8faff; }
+.channel-box { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; text-decoration: none; color: inherit; transition: all .15s ease; }
+.channel-box:hover { transform: translateY(-1px); box-shadow: 0 3px 10px #0000000a; }
+.channel-box-phone { border-color: #cbd5e1; }
+.channel-box-phone:hover { border-color: #3b82f6; background: #f0f7ff; }
+.channel-box-wa { border-color: #bbf7d0; }
+.channel-box-wa:hover { border-color: #22c55e; background: #f0fdf4; }
+.channel-head { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 10.5px; }
+.channel-box-phone .channel-head { color: #1e40af; }
+.channel-box-wa .channel-head { color: #15803d; }
+.channel-head svg { width: 14px; height: 14px; }
+.channel-desc { font-size: 9px; color: #64748b; line-height: 1.35; }
+.channel-action { display: inline-flex; align-items: center; gap: 4px; margin-top: auto; padding-top: 4px; font-size: 9.5px; font-weight: 650; }
+.channel-box-phone .channel-action { color: #2563eb; }
+.channel-box-wa .channel-action { color: #16a34a; }
+.channel-action svg { width: 12px; height: 12px; }
+
+.order-action-links { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.order-link-btn { display: inline-flex; align-items: center; gap: 4px; padding: 4px 7px; border: 1px solid #e2e8f0; border-radius: 6px; background: #fff; font-size: 9px; font-weight: 650; text-decoration: none; color: #475569; transition: all .15s; }
+.order-link-btn svg { width: 11px; height: 11px; }
+.order-link-btn.phone-link:hover { border-color: #93c5fd; background: #eff6ff; color: #1d4ed8; }
+.order-link-btn.wa-link { border-color: #bbf7d0; background: #f0fdf4; color: #166534; }
+.order-link-btn.wa-link:hover { border-color: #86efac; background: #dcfce7; color: #14532d; }
+
 .auth-page { display: grid; min-height: 100vh; grid-template-columns: minmax(360px, 1fr) minmax(360px, .92fr); background: #fff; }
 .auth-card { display: flex; width: min(100%, 470px); flex-direction: column; justify-content: center; justify-self: center; padding: 48px 46px; }
 .auth-brand { margin-bottom: 58px; }

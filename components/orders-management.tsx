@@ -7,17 +7,23 @@ import {
   Check,
   ClipboardList,
   Clock3,
-  Truck,
-  CheckCircle2,
+  ExternalLink,
+  Laptop,
+  MessageCircle,
   Package,
+  Phone,
   Plus,
   Send,
+  Smartphone,
+  Truck,
+  CheckCircle2,
   X,
   LogOut,
   Users,
 } from 'lucide-react'
 import { authClient } from '@/lib/auth-client'
 import { formatOrderDate } from '@/lib/date'
+import { createSmsUri, createWhatsAppUri } from '@/lib/messaging'
 
 export type OrderStatus = 'order_received' | 'preparing' | 'shipped' | 'delivered'
 
@@ -293,7 +299,29 @@ export function OrdersManagement({ user, customers, initialOrders }: Props) {
                         <span className={`order-status-badge status-${order.status}`}>{currentStatus.label}</span>
                         <label className="order-status-control"><span>Durumu güncelle</span><select aria-label={`${order.itemName} sipariş durumunu güncelle`} value={order.status} disabled={busy} onChange={(event) => changeStatus(order, event.target.value as OrderStatus)}>{statuses.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}</select></label>
                         <span className="delivery-code">Teslim kodu: <strong>{order.deliveryCode || '*****'}</strong></span>
-                        <button className="secondary-button order-sms-button" onClick={() => openOrderSms(order)} disabled={!order.customerPhone}><Send /> SMS önizle</button>
+                        <div className="order-action-links">
+                          {order.customerPhone && (
+                            <>
+                              <a
+                                href={createSmsUri(order.customerPhone, statusMessage(order))}
+                                className="order-link-btn phone-link"
+                                title="Bilgisayara bağlı telefon (Phone Link / Telefon Bağlantısı) üzerinden SMS gönder"
+                              >
+                                <Laptop /> Telefondan SMS
+                              </a>
+                              <a
+                                href={createWhatsAppUri(order.customerPhone, statusMessage(order))}
+                                target="_blank"
+                                rel="noreferrer noopener"
+                                className="order-link-btn wa-link"
+                                title="WhatsApp Web / Uygulaması üzerinden hazır mesaj gönder"
+                              >
+                                <MessageCircle /> WhatsApp
+                              </a>
+                            </>
+                          )}
+                          <button className="secondary-button order-sms-button" onClick={() => openOrderSms(order)} disabled={!order.customerPhone}><Send /> SMS seçenekleri</button>
+                        </div>
                       </div>
                       <div className="order-sms-preview"><span>Hazır SMS (Otomatik Gönderilir)</span><p>{statusMessage(order)}</p></div>
                     </article>
@@ -307,7 +335,101 @@ export function OrdersManagement({ user, customers, initialOrders }: Props) {
 
       {isFormOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setIsFormOpen(false) }}><section className="customer-modal order-modal" role="dialog" aria-modal="true" aria-labelledby="new-order-title"><div className="modal-heading"><div><span className="modal-kicker">YENİ KAYIT</span><h2 id="new-order-title">Sipariş oluştur</h2><p>Müşteriyi ve sipariş bilgilerini girin.</p></div><button className="icon-button" onClick={() => setIsFormOpen(false)} disabled={busy} aria-label="Pencereyi kapat"><X /></button></div>{error && <div className="order-error" role="alert">{error}</div>}<form onSubmit={createOrder}><label>Müşteri <span>*</span><select required value={form.customerId} onChange={(event) => setForm({ ...form, customerId: event.target.value })}><option value="">Müşteri seçin</option>{customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}{customer.phone ? ` · ${customer.phone}` : ''}</option>)}</select></label><label>Ürün veya sipariş açıklaması <span>*</span><input required maxLength={200} value={form.itemName} onChange={(event) => setForm({ ...form, itemName: event.target.value })} placeholder="Örn. Kahve makinesi" /></label><div className="form-row"><label>Sipariş tutarı (TL) <span>*</span><input required type="number" min="0" max="9999999999.99" step="0.01" value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} placeholder="0,00" /></label><label>Teslimat kodu<input maxLength={80} value={form.deliveryCode} onChange={(event) => setForm({ ...form, deliveryCode: event.target.value })} placeholder="Varsayılan: *****" /></label></div><div className="modal-footer"><button type="button" className="secondary-button" onClick={() => setIsFormOpen(false)} disabled={busy}>Vazgeç</button><button className="primary-button" disabled={busy}>{busy ? 'Kaydediliyor…' : <><Plus /> Siparişi kaydet</>}</button></div></form></section></div>}
 
-      {smsOrder && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !smsBusy) setSmsOrder(null) }}><section className="customer-modal sms-modal" role="dialog" aria-modal="true" aria-labelledby="order-sms-title"><div className="modal-heading"><div><span className="modal-kicker">SİPARİŞ BİLGİLENDİRMESİ</span><h2 id="order-sms-title">SMS metni hazır</h2><p>{smsOrder.customerName} · {smsOrder.customerPhone}</p></div><button className="icon-button" onClick={() => setSmsOrder(null)} disabled={smsBusy} aria-label="Pencereyi kapat"><X /></button></div>{smsError && <div className="sms-error" role="alert">{smsError}</div>}<form onSubmit={sendOrderSms}><div className="sms-mode-toggle"><label><input type="checkbox" checked={isSimulation} onChange={(event) => { const next = event.target.checked; setIsSimulation(next); if (next && !sender) setSender('MUSTERI360'); }} /><div><strong>Test / Simülasyon modu (Önerilen)</strong><span>Netgsm aboneliğiniz yoksa test modunda mesaj gönderimini güvenle simüle edin.</span></div></label></div><label>Gönderici başlığı {isSimulation && <span className="simulation-badge">Simülasyon</span>}<input required minLength={3} maxLength={11} value={sender} onChange={(event) => setSender(event.target.value)} placeholder={isSimulation ? 'Örn. MUSTERI360' : 'Netgsm hesabınızda onaylı başlık'} /></label><label>Otomatik mesaj<textarea readOnly rows={3} value={statusMessage(smsOrder)} aria-label="Otomatik sipariş SMS metni" /></label><label className="sms-consent"><input type="checkbox" required checked={consentConfirmed} onChange={(event) => setConsentConfirmed(event.target.checked)} />Bu müşteriden bilgilendirme SMS&apos;i göndermek için gerekli izne sahip olduğumu onaylıyorum.</label><p className="sms-legal-note">{isSimulation ? 'Test modu etkin: Netgsm üzerinden gerçek gönderim yapılmaz, faturanıza yansımaz.' : 'SMS yalnızca bu düğmeye bastığınızda gönderilir. Gönderim için Netgsm hesabınızda onaylı gönderici başlığınız ve geçerli müşteri izni bulunmalıdır.'}</p><div className="modal-footer"><button type="button" className="secondary-button" onClick={() => setSmsOrder(null)} disabled={smsBusy}>Şimdi değil</button><button className="primary-button" disabled={smsBusy || !consentConfirmed}>{smsBusy ? 'Gönderiliyor…' : <><Send /> {isSimulation ? 'Test SMS gönder' : 'SMS gönder'}</>}</button></div></form></section></div>}
+      {smsOrder && (
+        <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !smsBusy) setSmsOrder(null) }}>
+          <section className="customer-modal sms-modal" role="dialog" aria-modal="true" aria-labelledby="order-sms-title">
+            <div className="modal-heading">
+              <div>
+                <span className="modal-kicker">SİPARİŞ BİLGİLENDİRMESİ</span>
+                <h2 id="order-sms-title">Müşteriye Mesaj Gönder</h2>
+                <p>{smsOrder.customerName} · {smsOrder.customerPhone}</p>
+              </div>
+              <button className="icon-button" onClick={() => setSmsOrder(null)} disabled={smsBusy} aria-label="Pencereyi kapat"><X /></button>
+            </div>
+
+            {smsError && <div className="sms-error" role="alert">{smsError}</div>}
+
+            <div className="quick-send-channels">
+              <a
+                href={createSmsUri(smsOrder.customerPhone, statusMessage(smsOrder))}
+                className="channel-box channel-box-phone"
+                title="Bilgisayara bağlı telefonunuzun SMS uygulamasını açar"
+              >
+                <span className="channel-head"><Laptop /> Bilgisayar / Telefondan SMS</span>
+                <span className="channel-desc">Telefon Bağlantısı (Windows/Mac) üzerinden telefonunuzun kendi hattıyla ücretsiz SMS yollar.</span>
+                <span className="channel-action"><ExternalLink /> Mesajlaşmayı Aç</span>
+              </a>
+
+              <a
+                href={createWhatsAppUri(smsOrder.customerPhone, statusMessage(smsOrder))}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="channel-box channel-box-wa"
+                title="WhatsApp Web veya uygulamasında sohbet açar"
+              >
+                <span className="channel-head"><MessageCircle /> WhatsApp ile İlet</span>
+                <span className="channel-desc">Müşterinin WhatsApp sohbetini açar ve hazır sipariş metnini kutucuğa ekler.</span>
+                <span className="channel-action"><ExternalLink /> WhatsApp&apos;ta Aç</span>
+              </a>
+            </div>
+
+            <form onSubmit={sendOrderSms}>
+              <div className="sms-mode-toggle">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={isSimulation}
+                    onChange={(event) => {
+                      const next = event.target.checked
+                      setIsSimulation(next)
+                      if (next && !sender) setSender('MUSTERI360')
+                    }}
+                  />
+                  <div>
+                    <strong>Test / Simülasyon modu (Önerilen)</strong>
+                    <span>Netgsm aboneliğiniz yoksa test modunda mesaj gönderimini güvenle simüle edin.</span>
+                  </div>
+                </label>
+              </div>
+
+              <label>
+                Gönderici başlığı {isSimulation && <span className="simulation-badge">Simülasyon</span>}
+                <input
+                  required
+                  minLength={3}
+                  maxLength={11}
+                  value={sender}
+                  onChange={(event) => setSender(event.target.value)}
+                  placeholder={isSimulation ? 'Örn. MUSTERI360' : 'Netgsm hesabınızda onaylı başlık'}
+                />
+              </label>
+
+              <label>
+                Otomatik mesaj
+                <textarea readOnly rows={3} value={statusMessage(smsOrder)} aria-label="Otomatik sipariş SMS metni" />
+              </label>
+
+              <label className="sms-consent">
+                <input type="checkbox" required checked={consentConfirmed} onChange={(event) => setConsentConfirmed(event.target.checked)} />
+                Bu müşteriden bilgilendirme SMS&apos;i göndermek için gerekli izne sahip olduğumu onaylıyorum.
+              </label>
+
+              <p className="sms-legal-note">
+                {isSimulation
+                  ? 'Test modu etkin: Netgsm üzerinden gerçek gönderim yapılmaz, faturanıza yansımaz.'
+                  : 'SMS yalnızca bu düğmeye bastığınızda gönderilir. Gönderim için Netgsm hesabınızda onaylı gönderici başlığınız ve geçerli müşteri izni bulunmalıdır.'}
+              </p>
+
+              <div className="modal-footer">
+                <button type="button" className="secondary-button" onClick={() => setSmsOrder(null)} disabled={smsBusy}>Kapat</button>
+                <button className="primary-button" disabled={smsBusy || !consentConfirmed}>
+                  {smsBusy ? 'Gönderiliyor…' : <><Send /> {isSimulation ? 'Test SMS gönder' : 'Netgsm ile gönder'}</>}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
     </div>
   )
 }

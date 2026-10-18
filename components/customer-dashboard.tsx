@@ -32,9 +32,13 @@ import {
   Trash2,
   Users,
   X,
+  ExternalLink,
+  Laptop,
+  MessageCircle,
 } from 'lucide-react'
 import { authClient } from '@/lib/auth-client'
 import { formatCustomerDate, formatTransactionDate } from '@/lib/date'
+import { createSmsUri, createWhatsAppUri } from '@/lib/messaging'
 
 export type Customer = {
   id: string
@@ -320,14 +324,43 @@ export function CustomerDashboard({ user, initialCustomers }: Props) {
             <article className="stat-card"><div className="stat-top"><span className="stat-label">VIP müşteriler</span><span className="stat-icon stat-icon-violet"><Sparkles /></span></div><strong className="stat-value">{vipCount.toLocaleString('tr-TR')}</strong><span className="stat-caption">10.000 TL ve üzeri alışveriş</span></article>
           </section>
 
-          <section className="sms-callout" aria-labelledby="sms-callout-title"><span className="sms-callout-icon"><Send aria-hidden="true" /></span><div className="sms-callout-copy"><strong id="sms-callout-title">Müşterilerinize SMS gönderin</strong><p>Telefon numarası kayıtlı müşterileri seçin, mesajınızı yazın ve gönderim isteğini Netgsm&apos;e iletin.</p></div><div className="sms-callout-count"><strong>{smsRecipients.length.toLocaleString('tr-TR')}</strong><span>telefonu kayıtlı müşteri</span></div><button className="primary-button sms-callout-button" onClick={() => openSmsComposer()} disabled={!smsRecipients.length}><Send /> SMS gönder</button></section>
+          <section className="sms-callout" aria-labelledby="sms-callout-title">
+            <span className="sms-callout-icon"><Send aria-hidden="true" /></span>
+            <div className="sms-callout-copy">
+              <strong id="sms-callout-title">Müşterilerinize Mesaj Gönderin</strong>
+              <p>Bilgisayara bağlı telefonunuz (Phone Link), WhatsApp veya Netgsm üzerinden doğrudan müşterilerinizle iletişime geçin.</p>
+            </div>
+            <div className="sms-callout-count">
+              <strong>{smsRecipients.length.toLocaleString('tr-TR')}</strong>
+              <span>telefonu kayıtlı müşteri</span>
+            </div>
+            <button className="primary-button sms-callout-button" onClick={() => openSmsComposer()} disabled={!smsRecipients.length}>
+              <Send /> Mesaj gönder
+            </button>
+          </section>
 
           <section className="customer-panel" id="customers">
             <div className="panel-heading"><div><h2>Müşteri listeniz</h2><p>Tüm müşteri bilgileri ve alışveriş geçmişi özeti</p></div><div className="panel-actions"><button className="secondary-button template-button" onClick={downloadTemplate}><Download /> Şablon</button><button className="secondary-button" onClick={() => fileInput.current?.click()} disabled={busy}><CloudUpload /> CSV aktar</button><input ref={fileInput} type="file" accept=".csv,text/csv" className="sr-only" aria-label="CSV müşteri dosyası seç" onChange={(event) => importCsv(event.target.files?.[0])} /><button className="secondary-button sms-open-button" onClick={() => openSmsComposer()} disabled={!smsRecipients.length}><Send /> SMS gönder</button><button className="primary-button panel-add" onClick={() => setIsFormOpen(true)}><Plus /> Ekle</button></div></div>
             <div className="toolbar"><label className="search-box"><Search /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="İsim, e-posta veya telefon ara..." aria-label="Müşteri ara" />{search && <button onClick={() => setSearch('')} aria-label="Aramayı temizle"><X /></button>}</label><div className="toolbar-controls"><div className="filter-control"><SlidersHorizontal /><select aria-label="Müşteri filtresi" value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)}><option value="all">Tüm müşteriler</option><option value="vip">VIP müşteriler</option><option value="recent">Yeni eklenenler</option></select><ChevronDown /></div><div className="filter-control sort-control"><ArrowUpDown /><select aria-label="Sıralama ölçütü" value={sortBy} onChange={(event) => setSortBy(event.target.value as typeof sortBy)}><option value="purchase">Alışveriş tutarı</option><option value="recent">En yeni</option><option value="name">İsim (A–Z)</option></select><ChevronDown /></div></div></div>
             {notice && <div className="notice" role="status"><Check /> {notice}<button aria-label="Bildirimi kapat" onClick={() => setNotice('')}><X /></button></div>}
             <div className="table-wrap"><table><thead><tr><th>MÜŞTERİ</th><th>İLETİŞİM BİLGİLERİ</th><th>ŞİRKET</th><th>TOPLAM ALIŞVERİŞ</th><th>KAYIT TARİHİ</th><th>İŞLEMLER</th></tr></thead><tbody>
-              {filteredCustomers.map((customer, index) => <tr key={customer.id}><td><div className="customer-cell"><div className={`customer-avatar avatar-${index % 5}`}>{customer.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toLocaleUpperCase('tr-TR')}</div><div className="customer-name"><strong>{customer.name}</strong>{customer.totalPurchase >= 10000 && <span className="vip-badge"><Sparkles /> VIP</span>}</div></div></td><td><div className="contact-cell">{customer.email && <a href={`mailto:${customer.email}`}><Mail />{customer.email}</a>}{customer.phone && <div className="contact-phone"><span className="contact-phone-number"><Phone />{customer.phone}</span><button type="button" className="contact-sms-button" onClick={() => openSmsComposer(customer.id)} aria-label={`${customer.name} müşterisine SMS gönder`}><Send /> SMS</button><a className="contact-call-button" href={`tel:${customer.phone}`} aria-label={`${customer.name} müşterisini ara`}>Ara</a></div>}{!customer.email && !customer.phone && <span className="muted">Bilgi eklenmemiş</span>}</div></td><td><span className="company-label">{customer.company || '—'}</span></td><td><strong className="purchase-value">{currency.format(customer.totalPurchase)} TL</strong></td><td><span className="date-label" suppressHydrationWarning>{formatCustomerDate(customer.createdAt)}</span></td><td><div className="row-actions"><button type="button" className="row-action-btn edit-btn" onClick={() => openEditCustomer(customer)} title="Telefon, e-posta ve müşteri bilgilerini düzenle"><Pencil /> Düzenle</button><button type="button" className="row-action-btn tx-btn" onClick={() => openTransactionModal(customer)} title="Alışveriş, iade veya değişim işlemi kaydet"><ArrowLeftRight /> İşlem Yap</button><button className="icon-button row-menu" aria-label={`${customer.name} müşterisini sil`} onClick={() => deleteCustomer(customer)} title="Müşteriyi sil"><Trash2 /></button></div></td></tr>)}
+              {filteredCustomers.map((customer, index) => <tr key={customer.id}><td><div className="customer-cell"><div className={`customer-avatar avatar-${index % 5}`}>{customer.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toLocaleUpperCase('tr-TR')}</div><div className="customer-name"><strong>{customer.name}</strong>{customer.totalPurchase >= 10000 && <span className="vip-badge"><Sparkles /> VIP</span>}</div></div></td><td><div className="contact-cell">{customer.email && <a href={`mailto:${customer.email}`}><Mail />{customer.email}</a>}                  {customer.phone && (
+                    <div className="contact-phone">
+                      <span className="contact-phone-number"><Phone />{customer.phone}</span>
+                      <button type="button" className="contact-sms-button" onClick={() => openSmsComposer(customer.id)} aria-label={`${customer.name} müşterisine SMS gönder`}><Send /> SMS</button>
+                      <a
+                        className="contact-wa-button"
+                        href={createWhatsAppUri(customer.phone, `Merhaba ${customer.name}, `)}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        title="WhatsApp sohbeti aç"
+                        aria-label={`${customer.name} müşterisine WhatsApp mesajı gönder`}
+                      >
+                        <MessageCircle /> WA
+                      </a>
+                      <a className="contact-call-button" href={`tel:${customer.phone}`} aria-label={`${customer.name} müşterisini ara`}>Ara</a>
+                    </div>
+                  )}{!customer.email && !customer.phone && <span className="muted">Bilgi eklenmemiş</span>}</div></td><td><span className="company-label">{customer.company || '—'}</span></td><td><strong className="purchase-value">{currency.format(customer.totalPurchase)} TL</strong></td><td><span className="date-label" suppressHydrationWarning>{formatCustomerDate(customer.createdAt)}</span></td><td><div className="row-actions"><button type="button" className="row-action-btn edit-btn" onClick={() => openEditCustomer(customer)} title="Telefon, e-posta ve müşteri bilgilerini düzenle"><Pencil /> Düzenle</button><button type="button" className="row-action-btn tx-btn" onClick={() => openTransactionModal(customer)} title="Alışveriş, iade veya değişim işlemi kaydet"><ArrowLeftRight /> İşlem Yap</button><button className="icon-button row-menu" aria-label={`${customer.name} müşterisini sil`} onClick={() => deleteCustomer(customer)} title="Müşteriyi sil"><Trash2 /></button></div></td></tr>)}
               {filteredCustomers.length === 0 && <tr><td colSpan={6}><div className="empty-state"><span className="empty-icon"><Users /></span><strong>{customers.length ? 'Eşleşen müşteri bulunamadı' : 'İlk müşterinizi ekleyin'}</strong><p>{customers.length ? 'Arama veya filtre ölçütlerinizi değiştirebilirsiniz.' : 'Manuel olarak ekleyin veya CSV dosyanızdan içe aktarın.'}</p>{!customers.length && <button className="primary-button" onClick={() => setIsFormOpen(true)}><Plus /> Müşteri ekle</button>}</div></td></tr>}
             </tbody></table></div>
             <footer className="table-footer"><span><strong>{filteredCustomers.length}</strong> müşteri gösteriliyor</span><span>Sıralama: <strong>{sortBy === 'purchase' ? 'Alışveriş tutarı' : sortBy === 'name' ? 'İsim' : 'En yeni'}</strong></span></footer>
@@ -350,6 +383,41 @@ export function CustomerDashboard({ user, initialCustomers }: Props) {
               <button className="icon-button" onClick={() => setIsSmsOpen(false)} disabled={smsBusy} aria-label="Pencereyi kapat"><X /></button>
             </div>
             {smsError && <div className="sms-error" role="alert">{smsError}</div>}
+
+            {selectedSmsCount === 1 && (
+              <div className="quick-send-channels">
+                {(() => {
+                  const targetCustomer = customers.find((c) => c.id === smsCustomerIds[0])
+                  if (!targetCustomer || !targetCustomer.phone) return null
+                  const msg = smsMessage.trim() || `Sayın ${targetCustomer.name}, `
+                  return (
+                    <>
+                      <a
+                        href={createSmsUri(targetCustomer.phone, msg)}
+                        className="channel-box channel-box-phone"
+                        title="Bilgisayara bağlı telefonunuzun SMS uygulamasını açar"
+                      >
+                        <span className="channel-head"><Laptop /> Bilgisayar / Telefondan SMS</span>
+                        <span className="channel-desc">Telefon Bağlantısı üzerinden hattınızdaki ücretsiz SMS paketiyle gönderir.</span>
+                        <span className="channel-action"><ExternalLink /> Mesajlaşmayı Aç</span>
+                      </a>
+                      <a
+                        href={createWhatsAppUri(targetCustomer.phone, msg)}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        className="channel-box channel-box-wa"
+                        title="WhatsApp Web veya uygulamasında sohbet açar"
+                      >
+                        <span className="channel-head"><MessageCircle /> WhatsApp ile İlet</span>
+                        <span className="channel-desc">Müşterinin WhatsApp sohbetine mesajı hazır olarak doldurur.</span>
+                        <span className="channel-action"><ExternalLink /> WhatsApp&apos;ta Aç</span>
+                      </a>
+                    </>
+                  )
+                })()}
+              </div>
+            )}
+
             <form onSubmit={sendSms}>
               <div className="sms-mode-toggle">
                 <label>
