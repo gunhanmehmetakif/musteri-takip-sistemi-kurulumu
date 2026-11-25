@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Papa from 'papaparse'
 import {
   ArrowDownWideNarrow,
@@ -74,10 +74,8 @@ export function CustomerDashboard({ user, initialCustomers }: Props) {
   const [isSmsOpen, setIsSmsOpen] = useState(false)
   const [smsCustomerIds, setSmsCustomerIds] = useState<string[]>([])
   const [smsMessage, setSmsMessage] = useState('')
-  const [smsSender, setSmsSender] = useState('')
   const [smsBusy, setSmsBusy] = useState(false)
   const [smsConsentConfirmed, setSmsConsentConfirmed] = useState(true)
-  const [smsSimulation, setSmsSimulation] = useState(true)
   const [smsError, setSmsError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
@@ -96,6 +94,22 @@ export function CustomerDashboard({ user, initialCustomers }: Props) {
   const [txLoadingHistory, setTxLoadingHistory] = useState(false)
   const [txError, setTxError] = useState('')
 
+  useEffect(() => {
+    let active = true
+    async function loadCustomers() {
+      try {
+        const response = await fetch('/api/customers')
+        const result = await response.json()
+        if (!response.ok) throw new Error(result.error || 'Müşteriler yüklenemedi.')
+        if (active) setCustomers(result.customers)
+      } catch (error) {
+        if (active) setNotice(error instanceof Error ? error.message : 'Müşteriler yüklenemedi.')
+      }
+    }
+    void loadCustomers()
+    return () => { active = false }
+  }, [])
+
   const smsRecipients = customers.filter((customer) => customer.phone?.trim())
   const selectedSmsCount = smsCustomerIds.length
   const smsCharacterCount = Array.from(smsMessage).length
@@ -103,7 +117,6 @@ export function CustomerDashboard({ user, initialCustomers }: Props) {
   function openSmsComposer(customerId?: string) {
     setSmsCustomerIds(customerId ? [customerId] : [])
     setSmsMessage('')
-    setSmsSender(smsSimulation ? 'MUSTERI360' : '')
     setSmsConsentConfirmed(true)
     setSmsError('')
     setIsSmsOpen(true)
@@ -120,19 +133,13 @@ export function CustomerDashboard({ user, initialCustomers }: Props) {
         body: JSON.stringify({
           customerIds: smsCustomerIds,
           message: smsMessage,
-          sender: smsSender || 'MUSTERI360',
           consentConfirmed: smsConsentConfirmed,
-          isSimulation: smsSimulation,
         }),
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'SMS gönderilemedi.')
       setIsSmsOpen(false)
-      if (result.simulation) {
-        setNotice(`Test Modu: ${result.sent} müşteriye SMS gönderimi başarıyla simüle edildi (İş no: ${result.jobId}).`)
-      } else {
-        setNotice(`${result.sent} müşteriye SMS gönderim isteği Netgsm kuyruğuna iletildi${result.jobId ? ` (İş no: ${result.jobId})` : ''}.`)
-      }
+      setNotice(`Demo: ${result.sent} müşteriye mesaj simüle edildi; gerçek SMS gönderilmedi (İş no: ${result.jobId}).`)
     } catch (error) {
       setSmsError(error instanceof Error ? error.message : 'SMS gönderilirken bir hata oluştu.')
     } finally {
@@ -328,7 +335,7 @@ export function CustomerDashboard({ user, initialCustomers }: Props) {
             <span className="sms-callout-icon"><Send aria-hidden="true" /></span>
             <div className="sms-callout-copy">
               <strong id="sms-callout-title">Müşterilerinize Mesaj Gönderin</strong>
-              <p>Bilgisayara bağlı telefonunuz (Phone Link), WhatsApp veya Netgsm üzerinden doğrudan müşterilerinizle iletişime geçin.</p>
+              <p>Bilgisayarınızın SMS uygulaması ve WhatsApp bağlantıları gerçek gönderimi kullanıcı tarafından başlatır; uygulama içindeki demo gönderim gerçek SMS yollamaz.</p>
             </div>
             <div className="sms-callout-count">
               <strong>{smsRecipients.length.toLocaleString('tr-TR')}</strong>
@@ -419,34 +426,6 @@ export function CustomerDashboard({ user, initialCustomers }: Props) {
             )}
 
             <form onSubmit={sendSms}>
-              <div className="sms-mode-toggle">
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={smsSimulation}
-                    onChange={(event) => {
-                      const next = event.target.checked
-                      setSmsSimulation(next)
-                      if (next && !smsSender) setSmsSender('MUSTERI360')
-                    }}
-                  />
-                  <div>
-                    <strong>Test / Simülasyon modu (Önerilen)</strong>
-                    <span>Netgsm aboneliğiniz yoksa test modunda mesaj gönderimini güvenle simüle edin.</span>
-                  </div>
-                </label>
-              </div>
-              <label>
-                Gönderici başlığı {smsSimulation && <span className="simulation-badge">Simülasyon</span>}
-                <input
-                  required
-                  minLength={3}
-                  maxLength={11}
-                  value={smsSender}
-                  onChange={(event) => setSmsSender(event.target.value)}
-                  placeholder={smsSimulation ? 'Örn. MUSTERI360' : 'Netgsm hesabınızda onaylı başlık'}
-                />
-              </label>
               <label>
                 Mesajınız
                 <textarea
@@ -492,15 +471,11 @@ export function CustomerDashboard({ user, initialCustomers }: Props) {
                 <input type="checkbox" required checked={smsConsentConfirmed} onChange={(event) => setSmsConsentConfirmed(event.target.checked)} />
                 <span>Seçtiğim müşterilerin bu bilgilendirme mesajını alması için gerekli izinlere sahip olduğumu doğruluyorum.</span>
               </label>
-              <p className="sms-legal-note">
-                {smsSimulation
-                  ? 'Test modu etkin: Netgsm üzerinden gerçek gönderim yapılmaz, faturanıza yansımaz.'
-                  : 'Yalnızca bu bilgilendirmeyi alması uygun müşterilere gönderin. Toplu ticari iletiler için gerekli izinleri ve İYS yükümlülüklerini ayrıca kontrol edin.'}
-              </p>
+              <p className="sms-legal-note">Bu işlem yalnızca demo kaydı üretir; bir SMS sağlayıcısına bağlanmaz ve gerçek SMS göndermez.</p>
               <div className="modal-footer">
                 <button type="button" className="secondary-button" onClick={() => setIsSmsOpen(false)} disabled={smsBusy}>Vazgeç</button>
                 <button className="primary-button" disabled={smsBusy || !selectedSmsCount || !smsMessage.trim() || smsCharacterCount > 1000 || !smsConsentConfirmed}>
-                  {smsBusy ? 'Gönderiliyor…' : <><Send /> {smsSimulation ? `Test SMS gönder (${selectedSmsCount})` : `${selectedSmsCount} kişiye gönder`}</>}
+                  {smsBusy ? 'İşleniyor…' : <><Send /> Demo mesajını kaydet ({selectedSmsCount})</>}
                 </button>
               </div>
             </form>
