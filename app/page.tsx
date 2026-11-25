@@ -1,7 +1,6 @@
 import { headers } from 'next/headers'
 import { CustomerDashboard, CustomerLogin } from '@/components/customer-dashboard'
 import { getAuth } from '@/lib/auth'
-import { mapCustomer, pool } from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
 
@@ -10,16 +9,10 @@ export default async function HomePage() {
   const session = await auth.api.getSession({ headers: await headers() })
   if (!session?.user) return <CustomerLogin />
 
-  const result = await pool.query(
-    `SELECT id, name, email, phone, company, total_purchase, created_at
-     FROM customers WHERE user_id = $1 ORDER BY total_purchase DESC, created_at DESC`,
-    [session.user.id],
-  )
-
   return (
     <CustomerDashboard
       user={{ name: session.user.name, email: session.user.email }}
-      initialCustomers={result.rows.map(mapCustomer)}
+      initialCustomers={[]}
     />
   )
 }
