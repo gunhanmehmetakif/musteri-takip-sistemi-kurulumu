@@ -12,6 +12,7 @@ Müşteri360, müşteri kayıtlarını, alışveriş geçmişini ve siparişleri
 - Müşteri alışveriş, iade ve değişim geçmişini görüntüleme
 - Sipariş oluşturma ve sipariş durumunu takip etme
 - Sipariş için tahmini teslimat süresi belirleme ve teslimat tarihini gösterme
+- Durum ve tahmini teslimat tarihine göre hazır sipariş mesajları; gecikmede özür ve 1-3 iş günü teslimat şablonu
 - Sipariş durum değişikliğinde demo bildirim kaydı oluşturma
 - SMS ve WhatsApp bağlantılarını kullanıcının cihazında açma
 
