@@ -1,99 +1,142 @@
-Müşteri Takip Sistemi (Müşteri360)
+# Müşteri360
 
-Müşterilerin alışveriş sıklığını, verdiği siparişleri ve cirosunu tek yerden görmek için geliştirilmiş basit bir müşteri takip (CRM) uygulaması.
+Müşteri360, müşteri kayıtlarını, alışveriş geçmişini ve siparişleri tek yerden takip etmek için geliştirilmiş bir web uygulamasıdır. Arayüz Next.js ile, müşteri ve sipariş iş API'si Python/FastAPI ile çalışır. Giriş ve oturum yönetimi Better Auth tarafından yapılır; tüm uygulama verileri PostgreSQL'de tutulur.
 
-Canlı sürüm: https://musteri-takip-sistemi-kurulumu.vercel.app/
+**Canlı uygulama:** [musteri-takip-sistemi-kurulumu.vercel.app](https://musteri-takip-sistemi-kurulumu.vercel.app/)
 
-Projenin amacı
+## Özellikler
 
-İşletmeler için şu soruların cevabını kolaylaştırmak:
+- E-posta ve parola ile hesap oluşturma ve giriş yapma
+- Müşteri ekleme, düzenleme, arama ve silme
+- CSV ile müşteri aktarma
+- Müşteri alışveriş, iade ve değişim geçmişini görüntüleme
+- Sipariş oluşturma ve sipariş durumunu takip etme
+- Sipariş için tahmini teslimat süresi belirleme ve teslimat tarihini gösterme
+- Sipariş durum değişikliğinde demo bildirim kaydı oluşturma
+- SMS ve WhatsApp bağlantılarını kullanıcının cihazında açma
 
-Hangi müşteri ne kadar sipariş verdi?
-Toplam sipariş sayısı ve ciro ne kadar?
-Bekleyen gönderiler hangileri?
-Bir müşteriyle en son ne konuşuldu?
+> **Mesajlaşma notu:** Demo bildirimleri gerçek SMS göndermez. SMS veya WhatsApp bağlantıları kullanıcının kendi mesaj uygulamasını açar; gönderimi kullanıcı başlatır.
 
-Her müşteri için siparişler, tutarlar ve iletişim notları kaydedilir; özet panelinde toplam müşteri, sipariş, gelir ve bekleyen gönderi sayısı görülür.
+## Mimari
 
-Özellikler
-Müşteri ekleme (ad, telefon, e-posta, adres); aynı telefon veya e-posta ile tekrar kayıt engellenir
-Müşteri arama ve sıralama
-Sipariş kaydı (tutar, durum, takip numarası, not)
-İletişim notu kaydı
-SMS bilgilendirme kaydı (gerçek SMS gönderilmez, kayıt sms_logs tablosuna yazılır)
-Özet panel: toplam müşteri, sipariş, gelir, bekleyen gönderi
-Müşteri detayı: siparişler, iletişim kayıtları ve SMS kayıtları
-Yayındaki sürümde e-posta ve şifre ile giriş; müşteri verileri hesaba özel saklanır
-Kullanılan teknolojiler
-Katman	Teknoloji
-Arayüz	HTML, CSS, JavaScript
-Sunucu (seçenek 1)	Node.js, Express
-Sunucu (seçenek 2)	Python, Flask
-Veritabanı	SQLite
-Yayın	Vercel
+- **Next.js:** Web arayüzü, Better Auth girişi ve oturum denetimi
+- **Python/FastAPI:** Müşteri, işlem, sipariş ve demo bildirim API'si
+- **PostgreSQL:** Better Auth ve müşteri/sipariş verilerinin ortak veritabanı
 
-Aynı API iki farklı sunucuyla sunulabilir. İkisi aynı anda değil, biri ya da diğeri çalıştırılır.
+İş API'si ayrı bir Python servisi olarak barındırılır. Tarayıcı API isteklerini Next.js'e gönderir; Next.js oturumu doğrulayıp kullanıcı kimliğini ve sunucu tarafındaki ortak gizli anahtarı Python servisine iletir. Kullanıcı kimliği istemci isteğinden alınmaz. Python servisi, başlangıçta `python_service/migrations/` altındaki idempotent SQL geçişini çalıştırır.
 
-Proje yapısı
-text
-musteri-takip-sistemi/
-├── server.js            # Node.js / Express sunucusu
-├── server.py            # Python / Flask sunucusu
-├── package.json
-├── requirements.txt     # Flask
-├── data/                # SQLite veritabanı (customer_tracker.db)
-└── public/
-    ├── index.html       # Sayfa yapısı ve formlar
-    ├── app.js           # Tarayıcı tarafı etkileşimler (fetch ile API çağrıları)
-    └── styles.css       # Görünüm
-Kurulum ve çalıştırma
-Node.js sunucusu
-bash
-npm install
-npm start
+## Gereksinimler
 
-Varsayılan adres: http://localhost:3000 (PORT ortam değişkeniyle değiştirilebilir).
+- Node.js ve pnpm
+- Python 3.11 veya üzeri
+- PostgreSQL veritabanı
 
-Python (Flask) sunucusu
-powershell
-py -m pip install -r requirements.txt
-py server.py
+## Yerel geliştirme
 
-sqlite3 modülü Python ile birlikte geldiği için ayrıca kurulmaz. Sunucu başlayınca terminalde yazan adresi tarayıcıda aç.
+Önce depoyu klonlayıp bağımlılıkları yükleyin:
 
-Veritabanı dosyası ilk çalıştırmada data/customer_tracker.db olarak oluşturulur.
+```bash
+git clone https://github.com/ndonmez0922-gif/musteri-takip-sistemi-kurulumu.git
+cd musteri-takip-sistemi-kurulumu
+pnpm install
+```
 
-API adresleri
-Yöntem	Adres	Görevi
-GET	/api/health	Sunucu ve veritabanı çalışıyor mu
-GET	/api/summary	Toplam müşteri, sipariş, gelir, bekleyen gönderi ve en iyi beş müşteri
-GET	/api/customers	Müşteri listesi (arama ve sıralama ile)
-GET	/api/customers/:id	Müşteri detayı, siparişler, iletişim ve SMS kayıtları
-POST	/api/customers	Yeni müşteri ekler
-POST	/api/orders	Müşteri için sipariş kaydeder
-POST	/api/communications	İletişim notu kaydeder
-POST	/api/sms/send	SMS kaydı oluşturur (gerçek gönderim yok)
+Uygulama ve Python API için aynı PostgreSQL veritabanını ve aynı `PYTHON_API_SECRET` değerini kullanın. Gerçek sırları kaynak dosyalara veya Git'e eklemeyin.
 
-GET veri okumak, POST yeni kayıt göndermek için kullanılır.
+### Next.js
 
-Veritabanı tabloları
-Tablo	İçeriği
-customers	Ad, telefon, e-posta, adres, kayıt tarihi (telefon ve e-posta benzersiz)
-orders	Müşteri, tutar, durum, takip numarası, not
-communications	Müşteriyle yapılan görüşme ve iletişim notları
-sms_logs	SMS mesajı, durumu, gönderim zamanı
-Güvenlik notları
-Gelen veriler hem tarayıcıda (HTML kontrolleri) hem sunucuda doğrulanır.
-SQL sorgularında ? parametreleri kullanılır; kullanıcı girdisi sorguya doğrudan eklenmez.
-Sıralamada yalnızca izin verilen alanlar kabul edilir.
-Bilinen sınırlar
-SMS özelliği örnek niteliğindedir; gerçek bir SMS sağlayıcısına bağlı değildir.
-Temel olarak kayıt oluşturma ve okuma vardır; güncelleme ve silme uç noktaları yoktur.
-/api/summary en iyi beş müşteriyi hesaplar, ancak arayüz şu an yalnızca dört özet kartını gösterir.
-Geliştirme önerileri
-Müşteri başına sipariş sıklığını gösteren bir rapor (sipariş tarihleri kaydedilirse)
-En iyi müşteriler listesini arayüzde gösterme
-Müşteri ve sipariş güncelleme/silme
-Arayüzde innerHTML yerine güvenli DOM yöntemleri kullanma
-SQLite'ta PRAGMA foreign_keys = ON ile yabancı anahtar denetimi
-Gerçek SMS sağlayıcısı entegrasyonu
+Proje kökünde `.env.local` dosyası oluşturun:
+
+```dotenv
+DATABASE_URL=postgresql://...
+BETTER_AUTH_SECRET=your-better-auth-secret
+PYTHON_API_URL=http://127.0.0.1:8000
+PYTHON_API_SECRET=your-local-shared-secret
+```
+
+Next.js uygulamasını çalıştırın:
+
+```bash
+pnpm dev
+```
+
+Uygulama `http://localhost:3000` adresinde kullanılabilir.
+
+### Python API
+
+İkinci bir terminal açın:
+
+```bash
+cd python_service
+python -m venv .venv
+```
+
+Windows PowerShell'de sanal ortamı etkinleştirip paketleri yükleyin:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+$env:DATABASE_URL = "postgresql://..."
+$env:PYTHON_API_SECRET = "your-local-shared-secret"
+uvicorn main:app --host 127.0.0.1 --port 8000
+```
+
+macOS/Linux'ta:
+
+```bash
+source .venv/bin/activate
+pip install -r requirements.txt
+export DATABASE_URL="postgresql://..."
+export PYTHON_API_SECRET="your-local-shared-secret"
+uvicorn main:app --host 127.0.0.1 --port 8000
+```
+
+API'nin çalıştığını `http://127.0.0.1:8000/health` adresini açarak doğrulayabilirsiniz. Başarılı yanıt `{"ok":true}` olur.
+
+## Dağıtım
+
+Web uygulaması Vercel'de, Python API'si ayrı bir Python web servisi sağlayıcısında çalıştırılabilir. İki servis de mevcut PostgreSQL veritabanına bağlanmalıdır.
+
+### Python API servisi
+
+Servis sağlayıcısında GitHub deposunun `main` dalını seçin ve aşağıdaki ayarları kullanın:
+
+- **Root Directory:** `python_service`
+- **Build Command:** `pip install -r requirements.txt`
+- **Start Command:** `uvicorn main:app --host 0.0.0.0 --port $PORT`
+- **Environment Variables:** `DATABASE_URL` ve `PYTHON_API_SECRET`
+
+Render kullanıyorsanız ücretsiz servis kullanılabilir; ancak boşta kaldığında uykuya geçer ve ilk isteğin yanıtı gecikebilir. Servis başladıktan sonra `/health` adresini açarak kontrol edin.
+
+### Vercel
+
+Vercel projesinin **Settings → Environment Variables** bölümünde aşağıdakileri tanımlayın:
+
+| Değişken | Değer |
+| --- | --- |
+| `DATABASE_URL` | Better Auth'ın kullandığı PostgreSQL bağlantı adresi |
+| `BETTER_AUTH_SECRET` | Better Auth için güçlü, gizli değer |
+| `PYTHON_API_URL` | Python servisine ait HTTPS adresi; sonuna `/health` eklemeyin |
+| `PYTHON_API_SECRET` | Python servisinde tanımlanan değerle aynı ortak gizli anahtar |
+
+`PYTHON_API_SECRET` için rastgele bir değer üretmek üzere PowerShell veya terminalde şu komutu çalıştırabilirsiniz:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Komutun ürettiği değeri hem Python servisine hem Vercel'e girin. `DATABASE_URL` ve `BETTER_AUTH_SECRET` gibi değerleri tarayıcıya açmayın; `NEXT_PUBLIC_` öneki kullanmayın. Değişkenleri kaydettikten sonra Vercel projesini yeniden dağıtın.
+
+Üretim veritabanına ilk dağıtımdan önce yedek alın. Better Auth tabloları oluşturulmadan Python API geçişi başlatılmamalıdır.
+
+Daha ayrıntılı Python servisi dağıtım ve ortam değişkeni yönergeleri için [`docs/python-backend.md`](docs/python-backend.md) dosyasına bakın.
+
+## Testler
+
+Python API testleri:
+
+```bash
+cd python_service
+pip install -r requirements.txt
+python -m unittest
+```
