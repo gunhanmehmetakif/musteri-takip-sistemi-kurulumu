@@ -2,6 +2,8 @@
 
 Müşteri360, müşteri kayıtlarını, alışveriş geçmişini ve siparişleri tek yerden takip etmek için geliştirilmiş bir web uygulamasıdır. Arayüz Next.js ile, müşteri ve sipariş iş API'si Python/FastAPI ile çalışır. Giriş ve oturum yönetimi Better Auth tarafından yapılır; tüm uygulama verileri PostgreSQL'de tutulur.
 
+**Canlı uygulama:** [musteri-takip-sistemi-kurulumu.vercel.app](https://musteri-takip-sistemi-kurulumu.vercel.app/)
+
 ## Özellikler
 
 - E-posta ve parola ile hesap oluşturma ve giriş yapma
