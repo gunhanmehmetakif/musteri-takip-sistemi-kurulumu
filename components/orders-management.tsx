@@ -64,12 +64,26 @@ const statuses: { value: OrderStatus; label: string; icon: typeof Package }[] = 
 
 const currency = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' })
 
-function statusMessage(order: Pick<Order, 'customerName' | 'deliveryCode' | 'status'>) {
+function isOrderOverdue(order: Pick<Order, 'estimatedDelivery' | 'status'>, today: string) {
+  return Boolean(today && order.status !== 'delivered' && order.estimatedDelivery && order.estimatedDelivery < today)
+}
+
+function estimatedDeliveryText(order: Pick<Order, 'estimatedDelivery'>) {
+  if (!order.estimatedDelivery) return ''
+  const date = new Date(`${order.estimatedDelivery}T00:00:00`)
+  return ` Tahmini teslim tarihi: ${new Intl.DateTimeFormat('tr-TR', { dateStyle: 'long' }).format(date)}.`
+}
+
+function statusMessage(order: Pick<Order, 'customerName' | 'deliveryCode' | 'status' | 'estimatedDelivery'>, today: string) {
   const name = order.customerName.trim()
-  if (order.status === 'order_received') return `Sayın ${name}, siparişiniz alınmıştır.`
-  if (order.status === 'preparing') return `Sayın ${name}, siparişiniz hazırlanmaktadır.`
+  if (isOrderOverdue(order, today)) {
+    return `Sayın ${name}, siparişinizin tahmini teslim tarihi geçmiştir. Yaşanan gecikme için özür dileriz. Siparişiniz 1-3 iş günü içinde teslim edilecektir.`
+  }
+  const estimatedText = estimatedDeliveryText(order)
+  if (order.status === 'order_received') return `Sayın ${name}, siparişiniz alınmıştır.${estimatedText}`
+  if (order.status === 'preparing') return `Sayın ${name}, siparişiniz hazırlanmaktadır.${estimatedText}`
   if (order.status === 'shipped') {
-    return `Sayın ${name}, siparişiniz kargoya verilmiştir. Siparişinizi ${order.deliveryCode || '*****'} kodu ile gün içinde teslim alabilirsiniz.`
+    return `Sayın ${name}, siparişiniz kargoya verilmiştir.${estimatedText} Teslim kodunuz: ${order.deliveryCode || '*****'}.`
   }
   return `Sayın ${name}, siparişiniz teslim edilmiştir. Mutlu günlerde kullanın.`
 }
@@ -96,7 +110,18 @@ export function OrdersManagement({ user, customers: initialCustomers, initialOrd
   const [consentConfirmed, setConsentConfirmed] = useState(true)
   const [smsBusy, setSmsBusy] = useState(false)
   const [smsError, setSmsError] = useState('')
+  const [today, setToday] = useState('')
   const [form, setForm] = useState({ customerId: '', itemName: '', amount: '', deliveryCode: '', estimatedDeliveryDays: '' })
+
+  useEffect(() => {
+    const updateToday = () => {
+      const date = new Date()
+      setToday(`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`)
+    }
+    updateToday()
+    const interval = window.setInterval(updateToday, 60_000)
+    return () => window.clearInterval(interval)
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -196,7 +221,7 @@ export function OrdersManagement({ user, customers: initialCustomers, initialOrd
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           customerIds: [smsOrder.customerId],
-          message: statusMessage(smsOrder),
+          message: statusMessage(smsOrder, today),
           consentConfirmed,
         }),
       })
@@ -275,11 +300,13 @@ export function OrdersManagement({ user, customers: initialCustomers, initialOrd
                 {orders.map((order) => {
                   const currentStatus = statuses.find((status) => status.value === order.status) ?? statuses[0]
                   const StatusIcon = currentStatus.icon
+                  const overdue = isOrderOverdue(order, today)
                   return (
                     <article className="order-card" key={order.id}>
                       <div className="order-card-main"><div className="order-card-title"><span className={`order-status-icon status-${order.status}`}><StatusIcon /></span><div><h3>{order.itemName}</h3><p suppressHydrationWarning>{order.customerName} <span>·</span> <time dateTime={order.createdAt} suppressHydrationWarning>{formatDate(order)}</time></p></div></div><strong className="order-amount">{currency.format(order.amount)}</strong></div>
                       <div className="order-card-details">
                         <span className={`order-status-badge status-${order.status}`}>{currentStatus.label}</span>
+                        {overdue && <span className="order-status-badge status-overdue">Teslimat gecikti</span>}
                         <label className="order-status-control"><span>Durumu güncelle</span><select aria-label={`${order.itemName} sipariş durumunu güncelle`} value={order.status} disabled={busy} onChange={(event) => changeStatus(order, event.target.value as OrderStatus)}>{statuses.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}</select></label>
                         <span className="delivery-code">Teslim kodu: <strong>{order.deliveryCode || '*****'}</strong></span>
                         {estimatedDeliveryLabel(order) && <span className="delivery-code">{estimatedDeliveryLabel(order)}</span>}
@@ -287,14 +314,14 @@ export function OrdersManagement({ user, customers: initialCustomers, initialOrd
                           {order.customerPhone && (
                             <>
                               <a
-                                href={createSmsUri(order.customerPhone, statusMessage(order))}
+                                href={createSmsUri(order.customerPhone, statusMessage(order, today))}
                                 className="order-link-btn phone-link"
                                 title="Bilgisayara bağlı telefon (Phone Link / Telefon Bağlantısı) üzerinden SMS gönder"
                               >
                                 <Laptop /> Telefondan SMS
                               </a>
                               <a
-                                href={createWhatsAppUri(order.customerPhone, statusMessage(order))}
+                                href={createWhatsAppUri(order.customerPhone, statusMessage(order, today))}
                                 target="_blank"
                                 rel="noreferrer noopener"
                                 className="order-link-btn wa-link"
@@ -307,7 +334,7 @@ export function OrdersManagement({ user, customers: initialCustomers, initialOrd
                           <button className="secondary-button order-sms-button" onClick={() => openOrderSms(order)} disabled={!order.customerPhone}><Send /> SMS seçenekleri</button>
                         </div>
                       </div>
-                      <div className="order-sms-preview"><span>Durum değişikliği demo mesajı</span><p>{statusMessage(order)}</p></div>
+                      <div className="order-sms-preview"><span>{overdue ? 'Gecikme için hazır mesaj şablonu' : 'Hazır sipariş mesajı'}</span><p>{statusMessage(order, today)}</p></div>
                     </article>
                   )
                 })}
@@ -335,7 +362,7 @@ export function OrdersManagement({ user, customers: initialCustomers, initialOrd
 
             <div className="quick-send-channels">
               <a
-                href={createSmsUri(smsOrder.customerPhone, statusMessage(smsOrder))}
+                href={createSmsUri(smsOrder.customerPhone, statusMessage(smsOrder, today))}
                 className="channel-box channel-box-phone"
                 title="Bilgisayara bağlı telefonunuzun SMS uygulamasını açar"
               >
@@ -345,7 +372,7 @@ export function OrdersManagement({ user, customers: initialCustomers, initialOrd
               </a>
 
               <a
-                href={createWhatsAppUri(smsOrder.customerPhone, statusMessage(smsOrder))}
+                href={createWhatsAppUri(smsOrder.customerPhone, statusMessage(smsOrder, today))}
                 target="_blank"
                 rel="noreferrer noopener"
                 className="channel-box channel-box-wa"
@@ -359,8 +386,8 @@ export function OrdersManagement({ user, customers: initialCustomers, initialOrd
 
             <form onSubmit={sendOrderSms}>
               <label>
-                Demo mesajı
-                <textarea readOnly rows={3} value={statusMessage(smsOrder)} aria-label="Otomatik sipariş SMS metni" />
+                Hazır mesaj şablonu
+                <textarea readOnly rows={3} value={statusMessage(smsOrder, today)} aria-label="Hazır sipariş mesajı" />
               </label>
 
               <label className="sms-consent">
