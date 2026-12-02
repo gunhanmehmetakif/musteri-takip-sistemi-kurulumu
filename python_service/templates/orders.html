@@ -29,17 +29,17 @@
     <tbody>
     {% for order in orders %}
       <tr>
-        <td><strong>{{ order.itemName }}</strong><span class="date-label block-label">{{ order.createdAt[:10] if order.createdAt else '' }}</span></td>
-        <td><a href="/customers/{{ order.customerId }}">{{ order.customerName }}</a><span class="date-label block-label">{{ order.customerPhone or 'Telefon yok' }}</span></td>
-        <td class="purchase-value">{{ "{:,.2f}".format(order.amount).replace(",", "X").replace(".", ",").replace("X", ".") }} ₺</td>
-        <td>
+        <td data-label="Sipariş"><strong>{{ order.itemName }}</strong><span class="date-label block-label">{{ order.createdAt[:10] if order.createdAt else '' }}</span></td>
+        <td data-label="Müşteri"><a href="/customers/{{ order.customerId }}">{{ order.customerName }}</a><span class="date-label block-label">{{ order.customerPhone or 'Telefon yok' }}</span></td>
+        <td data-label="Tutar" class="purchase-value">{{ "{:,.2f}".format(order.amount).replace(",", "X").replace(".", ",").replace("X", ".") }} ₺</td>
+        <td data-label="Teslimat">
           {% if order.estimatedDelivery %}
             <span class="{% if order.overdue %}overdue-date{% else %}date-label{% endif %}">{{ order.estimatedDelivery }}</span>
             {% if order.estimatedDeliveryDays is not none %}<span class="date-label block-label">{{ order.estimatedDeliveryDays }} gün tahmin</span>{% endif %}
           {% else %}<span class="date-label">Belirtilmedi</span>{% endif %}
           {% if order.deliveryCode %}<span class="date-label block-label">Kod: {{ order.deliveryCode }}</span>{% endif %}
         </td>
-        <td>
+        <td data-label="Durum">
           <form method="post" action="/orders/{{ order.id }}/status" class="status-form">
             <input type="hidden" name="_csrf" value="{{ csrf_token }}">
             <select name="status" aria-label="Sipariş durumu">
@@ -50,7 +50,7 @@
           </form>
           {% if order.status == 'order_received' %}<span class="status-pill status-pending">Sipariş alındı</span>{% elif order.status == 'preparing' %}<span class="status-pill status-preparing">Hazırlanıyor</span>{% elif order.status == 'shipped' %}<span class="status-pill status-shipped">Kargoda</span>{% else %}<span class="status-pill status-delivered">Teslim edildi</span>{% endif %}
         </td>
-        <td>
+        <td data-label="Mesaj">
           <p class="message-preview">{{ order.message }}</p>
           {% if order.sms_url %}
             <div class="message-actions">
