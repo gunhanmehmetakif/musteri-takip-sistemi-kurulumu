@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if mode == 'signup' %}Hesap oluştur{% elif mode == 'forgot' %}Şifremi unuttum{% else %}Giriş yap{% endif %} · Müşteri360</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="auth-page">
+  <main class="auth-card">
+    <a class="brand auth-brand" href="/"><span class="brand-mark" aria-hidden="true">M</span><span>Müşteri<span class="brand-light">360</span></span></a>
+    {% if mode == 'signup' %}
+      <h1>Hesabınızı oluşturun</h1>
+      <p class="auth-intro">Müşteri ve siparişlerinizi tek bir yerde yönetin.</p>
+      {% if error %}<div class="form-alert form-alert-error" role="alert">{{ error }}</div>{% endif %}
+      {% if notice %}<div class="form-alert form-alert-success" role="status">{{ notice }}</div>{% endif %}
+      <form method="post" action="/signup" class="stack-form">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <label>Ad soyad<input name="name" autocomplete="name" maxlength="120" required></label>
+        <label>E-posta<input type="email" name="email" autocomplete="email" maxlength="254" required></label>
+        <label>Şifre<input type="password" name="password" autocomplete="new-password" minlength="8" maxlength="128" required><small>En az 8 karakter</small></label>
+        <button class="primary-button wide-button" type="submit">Hesap oluştur</button>
+      </form>
+      <p class="auth-switch">Zaten hesabınız var mı? <a href="/login">Giriş yapın</a></p>
+    {% elif mode == 'forgot' %}
+      <h1>Şifrenizi yenileyin</h1>
+      <p class="auth-intro">Hesabınıza bağlı e-posta adresini girin. Sıfırlama bağlantısı gönderilebilirse e-postanıza iletilir.</p>
+      {% if error %}<div class="form-alert form-alert-error" role="alert">{{ error }}</div>{% endif %}
+      {% if notice %}<div class="form-alert form-alert-success" role="status">{{ notice }}</div>{% endif %}
+      <form method="post" action="/forgot-password" class="stack-form">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <label>E-posta<input type="email" name="email" autocomplete="email" maxlength="254" required></label>
+        <button class="primary-button wide-button" type="submit">Sıfırlama bağlantısı gönder</button>
+      </form>
+      <p class="auth-switch"><a href="/login">Giriş sayfasına dön</a></p>
+    {% else %}
+      <h1>Hesabınıza giriş yapın</h1>
+      <p class="auth-intro">Müşteri ve sipariş yönetiminize devam edin.</p>
+      {% if error %}<div class="form-alert form-alert-error" role="alert">{{ error }}</div>{% endif %}
+      {% if notice %}<div class="form-alert form-alert-success" role="status">{{ notice }}</div>{% endif %}
+      <form method="post" action="/login" class="stack-form">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <label>E-posta<input type="email" name="email" autocomplete="email" maxlength="254" required></label>
+        <label>Şifre<input type="password" name="password" autocomplete="current-password" maxlength="128" required></label>
+        <button class="primary-button wide-button" type="submit">Giriş yap</button>
+      </form>
+      <div class="auth-links"><a href="/login?mode=forgot">Şifremi unuttum</a><span>Hesabınız yok mu? <a href="/login?mode=signup">Hesap oluşturun</a></span></div>
+    {% endif %}
+    <p class="auth-footnote">Hesap bilgileriniz güvenli bağlantı üzerinden korunur.</p>
+  </main>
+</body>
+</html>

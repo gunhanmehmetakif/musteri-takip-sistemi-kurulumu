@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Raporlar · Müşteri360{% endblock %}
+{% block content %}
+<div class="page-heading"><div><h1>Raporlar</h1><p>Müşteri, sipariş ve teslimat verilerinizin özeti.</p></div></div>
+<section class="report-summary">
+  <div><span>Müşteri</span><strong>{{ reports.overview.customerCount }}</strong></div>
+  <div><span>Sipariş</span><strong>{{ reports.overview.orderCount }}</strong></div>
+  <div><span>Sipariş hacmi</span><strong>{{ "{:,.2f}".format(reports.overview.orderValue).replace(",", "X").replace(".", ",").replace("X", ".") }} ₺</strong></div>
+  <div><span>Teslimat oranı</span><strong>{{ reports.overview.deliveryRate }}%</strong></div>
+</section>
+<div class="report-grid">
+  <section class="customer-panel report-panel">
+    <div class="panel-heading"><div><h2>Aylık sipariş hacmi</h2><p>Son 12 ay</p></div></div>
+    {% set max_sales = reports.monthlySales|map(attribute='orderValue')|max if reports.monthlySales else 1 %}
+    <div class="bar-chart">
+      {% for month in reports.monthlySales %}
+      <div class="bar-row"><span>{{ month.month }}</span><div class="bar-track"><i style="width: {{ ((month.orderValue / max_sales * 100) if max_sales else 0)|round|int }}%"></i></div><strong>{{ "{:,.0f}".format(month.orderValue) }} ₺</strong></div>
+      {% endfor %}
+      {% if not reports.monthlySales %}<div class="empty-inline">Henüz raporlanacak sipariş verisi yok.</div>{% endif %}
+    </div>
+  </section>
+  <section class="customer-panel report-panel">
+    <div class="panel-heading"><div><h2>Sipariş durumları</h2><p>Mevcut siparişlerin dağılımı</p></div></div>
+    <div class="report-list">
+      {% for status, label in [('order_received','Sipariş alındı'),('preparing','Hazırlanıyor'),('shipped','Kargoda'),('delivered','Teslim edildi')] %}
+      <div><span>{{ label }}</span><strong>{{ reports.orderStatuses[status] }}</strong></div>
+      {% endfor %}
+      <div class="report-warning"><span>Gecikmiş sipariş</span><strong>{{ reports.overview.overdueCount }}</strong></div>
+    </div>
+  </section>
+  <section class="customer-panel report-panel">
+    <div class="panel-heading"><div><h2>Müşteri segmentleri</h2><p>Son aktivite ve toplam alışverişe göre</p></div></div>
+    <div class="report-list">
+      <div><span>VIP</span><strong>{{ reports.customerSegments.vip }}</strong></div>
+      <div><span>Aktif</span><strong>{{ reports.customerSegments.active }}</strong></div>
+      <div><span>Risk altında</span><strong>{{ reports.customerSegments.at_risk }}</strong></div>
+      <div><span>Yeni / aktivitesiz</span><strong>{{ reports.customerSegments.new }}</strong></div>
+    </div>
+  </section>
+  <section class="customer-panel report-panel">
+    <div class="panel-heading"><div><h2>Öne çıkan müşteriler</h2><p>Alışveriş hacmi ve aktiviteye göre</p></div></div>
+    <div class="report-list">
+      {% for customer in reports.topCustomers %}
+      <a class="report-customer" href="/customers/{{ customer.id }}"><span>{{ customer.name }}<small>{{ customer.activityCount }} hareket · {{ customer.lastActivity[:10] }}</small></span><strong>{{ "{:,.0f}".format(customer.totalPurchase) }} ₺</strong></a>
+      {% else %}<div class="empty-inline">Henüz müşteri verisi yok.</div>{% endfor %}
+    </div>
+  </section>
+</div>
+<section class="customer-panel report-panel alerts-panel">
+  <div class="panel-heading"><div><h2>Teslimat gecikme bildirimleri</h2><p>Tekrarlı bildirimler aynı sipariş ve tarih için engellenir. Bu kayıtlar demo amaçlıdır.</p></div></div>
+  <div class="report-list">
+    {% for alert in reports.deliveryAlerts %}
+    <div class="alert-row"><span><strong>{{ alert.customerName }} · {{ alert.itemName }}</strong><small>Tahmini teslim: {{ alert.estimatedDelivery }} · {{ alert.createdAt[:10] }}</small></span><p>{{ alert.message }}</p></div>
+    {% else %}<div class="empty-inline">Henüz gecikme bildirimi bulunmuyor.</div>{% endfor %}
+  </div>
+</section>
+{% endblock %}

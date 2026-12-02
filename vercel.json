@@ -1,0 +1,8 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/delivery-check",
+      "schedule": "0 5 * * *"
+    }
+  ]
+}

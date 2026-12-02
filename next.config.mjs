@@ -1,5 +1,25 @@
 /** @type {import('next').NextConfig} */
+const pythonApiUrl = (process.env.PYTHON_API_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '')
+
+if (process.env.VERCEL && !process.env.PYTHON_API_URL) {
+  throw new Error('PYTHON_API_URL must be configured for the Python-hosted application.')
+}
+
+if (process.env.VERCEL && !pythonApiUrl.startsWith('https://')) {
+  throw new Error('PYTHON_API_URL must use HTTPS in Vercel deployments.')
+}
+
 const nextConfig = {
+  async rewrites() {
+    return {
+      beforeFiles: [
+        {
+          source: '/:path*',
+          destination: `${pythonApiUrl}/:path*`,
+        },
+      ],
+    }
+  },
   async headers() {
     return [
       {
@@ -14,12 +34,6 @@ const nextConfig = {
         ],
       },
     ]
-  },
-  typescript: {
-    ignoreBuildErrors: true,
-  },
-  images: {
-    unoptimized: true,
   },
 }
 

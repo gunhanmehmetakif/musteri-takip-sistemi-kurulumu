@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Müşteriler · Müşteri360{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div><h1>Müşteriler</h1><p>Müşteri bilgilerini ve alışveriş geçmişini yönetin.</p></div>
+  <a class="primary-button button-link" href="#new-customer">+ Yeni müşteri</a>
+</div>
+<section class="stats-grid" aria-label="Müşteri özeti">
+  <div class="stat-card"><span class="stat-label">Toplam müşteri</span><strong class="stat-value">{{ total_customers }}</strong><span class="stat-caption">Tüm kayıtlarınız</span></div>
+  <div class="stat-card"><span class="stat-label">Toplam alışveriş</span><strong class="stat-value">{{ "{:,.2f}".format(total_value).replace(",", "X").replace(".", ",").replace("X", ".") }} ₺</strong><span class="stat-caption">Müşteri kayıtlarındaki toplam değer</span></div>
+  <div class="stat-card"><span class="stat-label">Mesaja uygun telefon</span><strong class="stat-value">{{ sms_count }}</strong><span class="stat-caption">Demo mesajı önizlemesi için</span></div>
+</section>
+<section class="customer-panel">
+  <div class="panel-heading"><div><h2>Müşteri listesi</h2><p>{{ customers|length }} kayıt gösteriliyor{% if search %} · “{{ search }}” araması{% endif %}</p></div></div>
+  <form method="get" action="/customers" class="toolbar">
+    <label class="search-box"><span class="sr-only">Müşteri ara</span><input type="search" name="q" value="{{ search }}" placeholder="Ad, e-posta, telefon veya şirket ara"></label>
+    <div class="toolbar-controls">
+      <label class="filter-control"><span>Filtre</span><select name="filter"><option value="all" {% if customer_filter == 'all' %}selected{% endif %}>Tümü</option><option value="vip" {% if customer_filter == 'vip' %}selected{% endif %}>VIP (₺10.000+)</option><option value="new" {% if customer_filter == 'new' %}selected{% endif %}>Son 30 gün</option></select></label>
+      <label class="filter-control"><span>Sırala</span><select name="sort"><option value="created" {% if sort == 'created' %}selected{% endif %}>Eklenme tarihi</option><option value="name" {% if sort == 'name' %}selected{% endif %}>İsim</option><option value="value" {% if sort == 'value' %}selected{% endif %}>Alışveriş tutarı</option></select></label>
+      <select class="filter-control" name="direction" aria-label="Sıralama yönü"><option value="desc" {% if direction == 'desc' %}selected{% endif %}>Azalan</option><option value="asc" {% if direction == 'asc' %}selected{% endif %}>Artan</option></select>
+      <button class="secondary-button" type="submit">Uygula</button>
+    </div>
+  </form>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>MÜŞTERİ</th><th>İLETİŞİM</th><th>ŞİRKET</th><th>TOPLAM ALIŞVERİŞ</th><th>KAYIT TARİHİ</th><th></th></tr></thead>
+      <tbody>
+      {% for customer in customers %}
+        <tr>
+          <td><div class="customer-cell"><span class="customer-avatar">{{ customer.name[:1]|upper }}</span><div><a class="customer-name" href="/customers/{{ customer.id }}"><strong>{{ customer.name }}</strong>{% if customer.totalPurchase >= 10000 %}<span class="vip-badge">VIP</span>{% endif %}</a></div></div></td>
+          <td><div class="contact-cell">{% if customer.email %}<a href="mailto:{{ customer.email }}">{{ customer.email }}</a>{% endif %}<span>{{ customer.phone or 'Telefon yok' }}</span></div></td>
+          <td><span class="company-label">{{ customer.company or '—' }}</span></td>
+          <td><span class="purchase-value">{{ "{:,.2f}".format(customer.totalPurchase).replace(",", "X").replace(".", ",").replace("X", ".") }} ₺</span></td>
+          <td><span class="date-label">{{ customer.createdAt[:10] if customer.createdAt else '—' }}</span></td>
+          <td><a class="secondary-button small-button" href="/customers/{{ customer.id }}">Aç</a></td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6"><div class="empty-state"><strong>{% if search or customer_filter != 'all' %}Eşleşen müşteri bulunamadı{% else %}Henüz müşteri eklenmedi{% endif %}</strong><p>{% if search or customer_filter != 'all' %}Arama veya filtrelerinizi değiştirip tekrar deneyin.{% else %}İlk müşteri kaydınızı ekleyin veya mevcut listenizi CSV ile içe aktarın.{% endif %}</p></div></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="table-footer"><span>En fazla 500 kayıt gösterilir</span><span><strong>{{ total_customers }}</strong> toplam müşteri</span></div>
+</section>
+{% if customers %}
+<section class="customer-panel form-panel bulk-message-panel">
+  <div class="panel-heading"><div><h2>Demo mesajı hazırla</h2><p>Seçilen müşteriler için gönderim simülasyonu. Gerçek SMS gönderilmez.</p></div></div>
+  <form method="post" action="/demo-messages" class="stack-form panel-form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <fieldset class="message-recipient-grid"><legend>Alıcılar</legend>
+      {% for customer in customers %}
+        {% if customer.phone %}<label class="message-recipient"><input type="checkbox" name="customerIds" value="{{ customer.id }}"><span><strong>{{ customer.name }}</strong><small>{{ customer.phone }}</small></span></label>{% endif %}
+      {% endfor %}
+      {% if not customers|selectattr('phone')|list %}<p class="form-help">Telefon numarası bulunan müşteri yok.</p>{% endif %}
+    </fieldset>
+    <label>Mesaj<textarea name="message" rows="3" maxlength="1000" required placeholder="Müşterilere iletilecek mesaj"></textarea></label>
+    <label class="consent-label"><input type="checkbox" name="consentConfirmed" required> Seçilen alıcıların mesaj izinlerini doğruladım</label>
+    <button class="secondary-button" type="submit">Demo gönderimini simüle et</button>
+  </form>
+</section>
+{% endif %}
+<div class="form-columns">
+  <section class="customer-panel form-panel" id="new-customer">
+    <div class="panel-heading"><div><h2>Yeni müşteri ekle</h2><p>Temel iletişim bilgilerini kaydedin.</p></div></div>
+    <form method="post" action="/customers/create" class="stack-form panel-form">
+      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+      <label>Ad soyad<input name="name" maxlength="120" required></label>
+      <div class="form-grid"><label>E-posta<input type="email" name="email" maxlength="254"></label><label>Telefon<input name="phone" maxlength="40"></label></div>
+      <div class="form-grid"><label>Şirket<input name="company" maxlength="120"></label><label>Toplam alışveriş (₺)<input type="number" name="totalPurchase" min="0" max="1000000000" step="0.01" value="0"></label></div>
+      <button class="primary-button" type="submit">Müşteriyi kaydet</button>
+    </form>
+  </section>
+  <section class="customer-panel form-panel">
+    <div class="panel-heading"><div><h2>CSV'den içe aktar</h2><p>Mevcut müşteri listenizi ekleyin.</p></div></div>
+    <form method="post" action="/customers/import" enctype="multipart/form-data" class="stack-form panel-form">
+      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+      <label>CSV dosyası<input type="file" name="file" accept=".csv,text/csv" required></label>
+      <p class="form-help">Ad veya name sütunu zorunludur. E-posta, telefon, şirket ve alışveriş tutarı isteğe bağlıdır. En fazla 500 kayıt ve 2 MB.</p>
+      <button class="secondary-button" type="submit">CSV dosyasını içe aktar</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

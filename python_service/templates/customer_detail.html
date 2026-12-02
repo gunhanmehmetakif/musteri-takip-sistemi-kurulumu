@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}{{ customer.name }} · Müşteri360{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div><p class="breadcrumb"><a href="/customers">Müşteriler</a><span class="crumb-divider">/</span>{{ customer.name }}</p><h1>{{ customer.name }}</h1><p>Müşteri profili ve alışveriş hareketleri.</p></div>
+  <form method="post" action="/customers/{{ customer.id }}/delete" class="delete-customer-form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <label class="consent-label"><input type="checkbox" required> Müşteri kaydını silmeyi onaylıyorum</label>
+    <button class="secondary-button danger-button" type="submit">Müşteriyi sil</button>
+  </form>
+</div>
+<div class="detail-grid">
+  <section class="customer-panel form-panel">
+    <div class="panel-heading"><div><h2>Müşteri bilgileri</h2><p>İletişim ve hesap özetini güncelleyin.</p></div></div>
+    <form method="post" action="/customers/{{ customer.id }}/update" class="stack-form panel-form">
+      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+      <label>Ad soyad<input name="name" value="{{ customer.name }}" maxlength="120" required></label>
+      <div class="form-grid"><label>E-posta<input type="email" name="email" value="{{ customer.email or '' }}" maxlength="254"></label><label>Telefon<input name="phone" value="{{ customer.phone or '' }}" maxlength="40"></label></div>
+      <div class="form-grid"><label>Şirket<input name="company" value="{{ customer.company or '' }}" maxlength="120"></label><label>Toplam alışveriş (₺)<input type="number" name="totalPurchase" value="{{ customer.totalPurchase }}" min="0" max="1000000000" step="0.01"></label></div>
+      <button class="primary-button" type="submit">Bilgileri kaydet</button>
+    </form>
+  </section>
+  <section class="customer-panel form-panel">
+    <div class="panel-heading"><div><h2>İşlem ekle</h2><p>Alışveriş, iade veya değişim hareketi kaydedin.</p></div></div>
+    <form method="post" action="/customers/{{ customer.id }}/transactions/create" class="stack-form panel-form">
+      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+      <label>İşlem türü<select name="type"><option value="purchase">Alışveriş</option><option value="return">İade</option><option value="exchange">Değişim</option></select></label>
+      <label>Ürün veya açıklama<input name="itemName" maxlength="200" required></label>
+      <label>Tutar (₺)<input type="number" name="amount" min="0" max="1000000000" step="0.01" required></label>
+      <label>Not<textarea name="note" rows="2" maxlength="500"></textarea></label>
+      <button class="primary-button" type="submit">İşlemi kaydet</button>
+    </form>
+  </section>
+</div>
+<section class="customer-panel transaction-panel">
+  <div class="panel-heading"><div><h2>İşlem geçmişi</h2><p>Son 100 hareket</p></div><strong class="purchase-value">{{ "{:,.2f}".format(customer.totalPurchase).replace(",", "X").replace(".", ",").replace("X", ".") }} ₺</strong></div>
+  <div class="table-wrap"><table><thead><tr><th>TÜR</th><th>ÜRÜN / AÇIKLAMA</th><th>TUTAR</th><th>NOT</th><th>TARİH</th></tr></thead><tbody>
+    {% for transaction in transactions %}
+      <tr><td><span class="status-pill status-{{ transaction.type }}">{{ {'purchase':'Alışveriş','return':'İade','exchange':'Değişim'}.get(transaction.type, transaction.type) }}</span></td><td>{{ transaction.itemName }}</td><td>{{ "{:,.2f}".format(transaction.amount).replace(",", "X").replace(".", ",").replace("X", ".") }} ₺</td><td>{{ transaction.note or '—' }}</td><td>{{ transaction.createdAt[:10] if transaction.createdAt else '—' }}</td></tr>
+    {% else %}
+      <tr><td colspan="5"><div class="empty-state"><strong>Henüz işlem yok</strong><p>İlk alışveriş, iade veya değişim kaydını yukarıdaki formdan ekleyebilirsiniz.</p></div></td></tr>
+    {% endfor %}
+  </tbody></table></div>
+</section>
+{% endblock %}

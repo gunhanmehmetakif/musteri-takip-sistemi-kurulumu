@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Siparişler · Müşteri360{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div><h1>Siparişler</h1><p>Sipariş akışını ve tahmini teslim tarihlerini takip edin.</p></div>
+</div>
+<section class="customer-panel form-panel order-create-panel">
+  <div class="panel-heading"><div><h2>Sipariş oluştur</h2><p>Müşteriyi, sipariş bilgisini ve tahmini teslim süresini girin.</p></div></div>
+  {% if customers %}
+  <form method="post" action="/orders/create" class="stack-form panel-form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <div class="form-grid form-grid-wide">
+      <label>Müşteri<select name="customerId" required><option value="">Müşteri seçin</option>{% for customer in customers %}<option value="{{ customer.id }}">{{ customer.name }}</option>{% endfor %}</select></label>
+      <label>Sipariş açıklaması<input name="itemName" maxlength="200" required></label>
+      <label>Tutar (₺)<input type="number" name="amount" min="0" max="9999999999.99" step="0.01" required></label>
+      <label>Tahmini teslim (gün)<input type="number" name="estimatedDeliveryDays" min="0" max="365" step="1" placeholder="İsteğe bağlı"></label>
+      <label>Teslimat kodu<input name="deliveryCode" maxlength="80" placeholder="İsteğe bağlı"></label>
+    </div>
+    <button class="primary-button" type="submit">Sipariş oluştur</button>
+  </form>
+  {% else %}
+  <div class="empty-inline">Sipariş oluşturmak için önce <a href="/customers">müşteri ekleyin</a>.</div>
+  {% endif %}
+</section>
+<section class="customer-panel order-list-panel">
+  <div class="panel-heading"><div><h2>Sipariş listesi</h2><p>{{ orders|length }} sipariş</p></div><span class="demo-label">Bildirimler demo amaçlıdır</span></div>
+  <div class="table-wrap"><table class="orders-table">
+    <thead><tr><th>SİPARİŞ</th><th>MÜŞTERİ</th><th>TUTAR</th><th>TESLİMAT</th><th>DURUMU GÜNCELLE</th><th>MESAJ ÖNİZLEMESİ</th></tr></thead>
+    <tbody>
+    {% for order in orders %}
+      <tr>
+        <td><strong>{{ order.itemName }}</strong><span class="date-label block-label">{{ order.createdAt[:10] if order.createdAt else '' }}</span></td>
+        <td><a href="/customers/{{ order.customerId }}">{{ order.customerName }}</a><span class="date-label block-label">{{ order.customerPhone or 'Telefon yok' }}</span></td>
+        <td class="purchase-value">{{ "{:,.2f}".format(order.amount).replace(",", "X").replace(".", ",").replace("X", ".") }} ₺</td>
+        <td>
+          {% if order.estimatedDelivery %}
+            <span class="{% if order.overdue %}overdue-date{% else %}date-label{% endif %}">{{ order.estimatedDelivery }}</span>
+            {% if order.estimatedDeliveryDays is not none %}<span class="date-label block-label">{{ order.estimatedDeliveryDays }} gün tahmin</span>{% endif %}
+          {% else %}<span class="date-label">Belirtilmedi</span>{% endif %}
+          {% if order.deliveryCode %}<span class="date-label block-label">Kod: {{ order.deliveryCode }}</span>{% endif %}
+        </td>
+        <td>
+          <form method="post" action="/orders/{{ order.id }}/status" class="status-form">
+            <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+            <select name="status" aria-label="Sipariş durumu">
+              {% for status in statuses %}<option value="{{ status }}" {% if order.status == status %}selected{% endif %}>{{ status_labels[status] }}</option>{% endfor %}
+            </select>
+            <input name="deliveryCode" value="{{ order.deliveryCode if order.deliveryCode != '*****' else '' }}" maxlength="80" placeholder="Teslimat kodu" aria-label="Teslimat kodu">
+            <button class="secondary-button small-button" type="submit">Kaydet</button>
+          </form>
+          {% if order.status == 'order_received' %}<span class="status-pill status-pending">Sipariş alındı</span>{% elif order.status == 'preparing' %}<span class="status-pill status-preparing">Hazırlanıyor</span>{% elif order.status == 'shipped' %}<span class="status-pill status-shipped">Kargoda</span>{% else %}<span class="status-pill status-delivered">Teslim edildi</span>{% endif %}
+        </td>
+        <td>
+          <p class="message-preview">{{ order.message }}</p>
+          {% if order.sms_url %}
+            <div class="message-actions">
+              <a class="secondary-button small-button" href="{{ order.sms_url }}">SMS taslağı</a>
+              <a class="secondary-button small-button" href="{{ order.whatsapp_url }}" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+            </div>
+            <form method="post" action="/orders/{{ order.id }}/message" class="demo-form">
+              <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+              <input type="hidden" name="customerId" value="{{ order.customerId }}">
+              <input type="hidden" name="message" value="{{ order.message }}">
+              <label class="consent-label"><input type="checkbox" name="consentConfirmed" required> İzin doğrulandı</label>
+              <button class="text-button" type="submit">Demo kaydı oluştur (SMS gönderilmez)</button>
+            </form>
+          {% else %}<span class="date-label">Mesaj için geçerli telefon numarası yok.</span>{% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6"><div class="empty-state"><strong>Henüz sipariş yok</strong><p>İlk siparişinizi yukarıdaki formdan oluşturun.</p></div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

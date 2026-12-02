@@ -1,23 +1,8 @@
-import { headers } from 'next/headers'
-import { CustomerDashboard, CustomerLogin } from '@/components/customer-dashboard'
-import { getAuth } from '@/lib/auth'
-
-export const dynamic = 'force-dynamic'
-
-export default async function HomePage() {
-  const auth = await getAuth()
-  const session = await auth.api.getSession({ headers: await headers() })
-  if (!session?.user) return <CustomerLogin />
-
+export default function ProxyFallback() {
   return (
-    <CustomerDashboard
-      user={{ name: session.user.name, email: session.user.email }}
-      initialCustomers={[]}
-    />
+    <main>
+      <h1>Müşteri360</h1>
+      <p>Uygulama hizmeti şu anda kullanılamıyor. Lütfen daha sonra tekrar deneyin.</p>
+    </main>
   )
-}
-
-export const metadata = {
-  title: 'Müşteriler | Müşteri360',
-  description: 'Müşterilerinizi, iletişim bilgilerini ve alışveriş tutarlarını yönetin.',
 }

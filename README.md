@@ -1,6 +1,6 @@
 # Müşteri360
 
-Müşteri360, müşteri kayıtlarını, alışveriş geçmişini ve siparişleri tek yerden takip etmek için geliştirilmiş bir web uygulamasıdır. Arayüz Next.js ile, müşteri ve sipariş iş API'si Python/FastAPI ile çalışır. Giriş ve oturum yönetimi Better Auth tarafından yapılır; tüm uygulama verileri PostgreSQL'de tutulur.
+Müşteri360, müşteri kayıtlarını, alışveriş geçmişini ve siparişleri tek yerden takip etmek için geliştirilmiş bir web uygulamasıdır. Kullanıcı arayüzü, kimlik doğrulama ve iş mantığı Python/FastAPI ile; PostgreSQL veritabanı üzerinde çalışır. Next.js/Vercel, uygulamanın herkese açık adresini ve Python servisine ters proxy'yi sağlar.
 
 **Canlı uygulama:** [musteri-takip-sistemi-kurulumu.vercel.app](https://musteri-takip-sistemi-kurulumu.vercel.app/)
 
@@ -14,21 +14,23 @@ Müşteri360, müşteri kayıtlarını, alışveriş geçmişini ve siparişleri
 - Sipariş için tahmini teslimat süresi belirleme ve teslimat tarihini gösterme
 - Durum ve tahmini teslimat tarihine göre hazır sipariş mesajları; gecikmede özür ve 1-3 iş günü teslimat şablonu
 - Sipariş durum değişikliğinde demo bildirim kaydı oluşturma
+- Aylık sipariş raporları ve müşteri gruplarına göre analiz
+- Geciken siparişleri günlük kontrol etme ve demo bildirim kaydı tutma
 - SMS ve WhatsApp bağlantılarını kullanıcının cihazında açma
 
 > **Mesajlaşma notu:** Demo bildirimleri gerçek SMS göndermez. SMS veya WhatsApp bağlantıları kullanıcının kendi mesaj uygulamasını açar; gönderimi kullanıcı başlatır.
 
 ## Mimari
 
-- **Next.js:** Web arayüzü, Better Auth girişi ve oturum denetimi
-- **Python/FastAPI:** Müşteri, işlem, sipariş ve demo bildirim API'si
-- **PostgreSQL:** Better Auth ve müşteri/sipariş verilerinin ortak veritabanı
+- **Python/FastAPI:** Sunucu tarafında HTML arayüzü, giriş/kayıt/şifre sıfırlama, müşteri ve sipariş işlemleri, raporlar
+- **Next.js/Vercel:** Genel uygulama adresi, Python servisine ters proxy ve günlük cron tetikleyicisi
+- **PostgreSQL:** Mevcut Better Auth hesapları, müşteri/sipariş verileri ve Python oturumları
 
-İş API'si ayrı bir Python servisi olarak barındırılır. Tarayıcı API isteklerini Next.js'e gönderir; Next.js oturumu doğrulayıp kullanıcı kimliğini ve sunucu tarafındaki ortak gizli anahtarı Python servisine iletir. Kullanıcı kimliği istemci isteğinden alınmaz. Python servisi, başlangıçta `python_service/migrations/` altındaki idempotent SQL geçişini çalıştırır.
+Mevcut hesaplar, parolalar ve kullanıcı kimlikleri veritabanında korunur. Python, Better Auth uyumlu parola karmalarını doğrular; geçişten sonra kullanıcıların yeniden giriş yapması gerekir. Python servisi, başlangıçta `python_service/migrations/` altındaki idempotent SQL geçişlerini sırayla çalıştırır.
 
 ## Gereksinimler
 
-- Node.js ve pnpm
+- Node.js ve pnpm (Vercel/Next.js proxy'sini yerel çalıştırmak için)
 - Python 3.11 veya üzeri
 - PostgreSQL veritabanı
 
@@ -42,17 +44,14 @@ cd musteri-takip-sistemi-kurulumu
 pnpm install
 ```
 
-Uygulama ve Python API için aynı PostgreSQL veritabanını ve aynı `PYTHON_API_SECRET` değerini kullanın. Gerçek sırları kaynak dosyalara veya Git'e eklemeyin.
+Python servisine ve Next.js proxy'sine aynı PostgreSQL URL'sini yalnızca Python servisi için tanımlayın. Gerçek sırları kaynak dosyalara veya Git'e eklemeyin.
 
 ### Next.js
 
 Proje kökünde `.env.local` dosyası oluşturun:
 
 ```dotenv
-DATABASE_URL=postgresql://...
-BETTER_AUTH_SECRET=your-better-auth-secret
 PYTHON_API_URL=http://127.0.0.1:8000
-PYTHON_API_SECRET=your-local-shared-secret
 ```
 
 Next.js uygulamasını çalıştırın:
@@ -65,7 +64,7 @@ Uygulama `http://localhost:3000` adresinde kullanılabilir.
 
 ### Python API
 
-İkinci bir terminal açın:
+İkinci bir terminalde Python servisini çalıştırın:
 
 ```bash
 cd python_service
@@ -78,7 +77,8 @@ Windows PowerShell'de sanal ortamı etkinleştirip paketleri yükleyin:
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 $env:DATABASE_URL = "postgresql://..."
-$env:PYTHON_API_SECRET = "your-local-shared-secret"
+$env:APP_BASE_URL = "http://localhost:3000"
+$env:COOKIE_SECURE = "false"
 uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
@@ -88,15 +88,16 @@ macOS/Linux'ta:
 source .venv/bin/activate
 pip install -r requirements.txt
 export DATABASE_URL="postgresql://..."
-export PYTHON_API_SECRET="your-local-shared-secret"
+export APP_BASE_URL="http://localhost:3000"
+export COOKIE_SECURE="false"
 uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
-API'nin çalıştığını `http://127.0.0.1:8000/health` adresini açarak doğrulayabilirsiniz. Başarılı yanıt `{"ok":true}` olur.
+Servisin çalıştığını `http://127.0.0.1:8000/health` adresini açarak doğrulayabilirsiniz. Başarılı yanıt `{"ok":true}` olur. Uygulama ekranlarını `http://localhost:3000` adresinde açın.
 
 ## Dağıtım
 
-Web uygulaması Vercel'de, Python API'si ayrı bir Python web servisi sağlayıcısında çalıştırılabilir. İki servis de mevcut PostgreSQL veritabanına bağlanmalıdır.
+Web uygulaması Vercel'de, Python uygulaması ayrı bir Python web servisi sağlayıcısında çalıştırılır. PostgreSQL bağlantı bilgisi Python servisinde tutulur.
 
 ### Python API servisi
 
@@ -105,7 +106,7 @@ Servis sağlayıcısında GitHub deposunun `main` dalını seçin ve aşağıdak
 - **Root Directory:** `python_service`
 - **Build Command:** `pip install -r requirements.txt`
 - **Start Command:** `uvicorn main:app --host 0.0.0.0 --port $PORT`
-- **Environment Variables:** `DATABASE_URL` ve `PYTHON_API_SECRET`
+- **Environment Variables:** `DATABASE_URL`, `APP_BASE_URL`, `COOKIE_SECURE` ve `CRON_SECRET`; parola sıfırlama e-postaları için `GMAIL_USER` ve `GMAIL_APP_PASSWORD`
 
 Render kullanıyorsanız ücretsiz servis kullanılabilir; ancak boşta kaldığında uykuya geçer ve ilk isteğin yanıtı gecikebilir. Servis başladıktan sonra `/health` adresini açarak kontrol edin.
 
@@ -115,20 +116,18 @@ Vercel projesinin **Settings → Environment Variables** bölümünde aşağıda
 
 | Değişken | Değer |
 | --- | --- |
-| `DATABASE_URL` | Better Auth'ın kullandığı PostgreSQL bağlantı adresi |
-| `BETTER_AUTH_SECRET` | Better Auth için güçlü, gizli değer |
 | `PYTHON_API_URL` | Python servisine ait HTTPS adresi; sonuna `/health` eklemeyin |
-| `PYTHON_API_SECRET` | Python servisinde tanımlanan değerle aynı ortak gizli anahtar |
+| `CRON_SECRET` | Günlük gecikme kontrolü isteğini doğrulamak için Python servisiyle aynı, ayrı gizli değer |
 
-`PYTHON_API_SECRET` için rastgele bir değer üretmek üzere PowerShell veya terminalde şu komutu çalıştırabilirsiniz:
+Güçlü bir `CRON_SECRET` üretmek için PowerShell veya terminalde:
 
 ```bash
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-Komutun ürettiği değeri hem Python servisine hem Vercel'e girin. `DATABASE_URL` ve `BETTER_AUTH_SECRET` gibi değerleri tarayıcıya açmayın; `NEXT_PUBLIC_` öneki kullanmayın. Değişkenleri kaydettikten sonra Vercel projesini yeniden dağıtın.
+Üretilen aynı `CRON_SECRET` değerini Python servisine ve Vercel'e ekleyin. `DATABASE_URL`, Gmail kimlik bilgileri ve diğer gizli değerleri tarayıcıya açmayın; `NEXT_PUBLIC_` öneki kullanmayın. Vercel'deki `PYTHON_API_URL` Python servisinin HTTPS adresini göstermelidir. Değişkenleri kaydettikten sonra Vercel projesini yeniden dağıtın. Gecikme kontrolü her gün 05:00 UTC'de çalışır; gecikme mesajları demo kaydıdır ve gerçek SMS gönderilmez.
 
-Üretim veritabanına ilk dağıtımdan önce yedek alın. Better Auth tabloları oluşturulmadan Python API geçişi başlatılmamalıdır.
+Üretim veritabanına ilk dağıtımdan önce yedek alın. `000_auth_schema.sql` mevcut Better Auth tablolarını silmez veya hesap verilerini değiştirmez; eksik tabloları ve Python oturum tablolarını oluşturur.
 
 Daha ayrıntılı Python servisi dağıtım ve ortam değişkeni yönergeleri için [`docs/python-backend.md`](docs/python-backend.md) dosyasına bakın.
 
