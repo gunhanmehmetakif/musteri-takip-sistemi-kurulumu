@@ -36,7 +36,7 @@
   <div class="panel-heading"><div><h2>İşlem geçmişi</h2><p>Son 100 hareket</p></div><strong class="purchase-value">{{ "{:,.2f}".format(customer.totalPurchase).replace(",", "X").replace(".", ",").replace("X", ".") }} ₺</strong></div>
   <div class="table-wrap"><table><thead><tr><th>TÜR</th><th>ÜRÜN / AÇIKLAMA</th><th>TUTAR</th><th>NOT</th><th>TARİH</th></tr></thead><tbody>
     {% for transaction in transactions %}
-      <tr><td><span class="status-pill status-{{ transaction.type }}">{{ {'purchase':'Alışveriş','return':'İade','exchange':'Değişim'}.get(transaction.type, transaction.type) }}</span></td><td>{{ transaction.itemName }}</td><td>{{ "{:,.2f}".format(transaction.amount).replace(",", "X").replace(".", ",").replace("X", ".") }} ₺</td><td>{{ transaction.note or '—' }}</td><td>{{ transaction.createdAt[:10] if transaction.createdAt else '—' }}</td></tr>
+      <tr><td data-label="Tür"><span class="status-pill status-{{ transaction.type }}">{{ {'purchase':'Alışveriş','return':'İade','exchange':'Değişim'}.get(transaction.type, transaction.type) }}</span></td><td data-label="Ürün / açıklama">{{ transaction.itemName }}</td><td data-label="Tutar">{{ "{:,.2f}".format(transaction.amount).replace(",", "X").replace(".", ",").replace("X", ".") }} ₺</td><td data-label="Not">{{ transaction.note or '—' }}</td><td data-label="Tarih">{{ transaction.createdAt[:10] if transaction.createdAt else '—' }}</td></tr>
     {% else %}
       <tr><td colspan="5"><div class="empty-state"><strong>Henüz işlem yok</strong><p>İlk alışveriş, iade veya değişim kaydını yukarıdaki formdan ekleyebilirsiniz.</p></div></td></tr>
     {% endfor %}
