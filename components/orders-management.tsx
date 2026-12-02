@@ -167,7 +167,11 @@ export function OrdersManagement({ user, customers: initialCustomers, initialOrd
       const response = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...form, amount: Number(form.amount) }),
+        body: JSON.stringify({
+          ...form,
+          amount: Number(form.amount),
+          estimatedDeliveryDays: form.estimatedDeliveryDays === '' ? null : Number(form.estimatedDeliveryDays),
+        }),
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Sipariş kaydedilemedi.')
