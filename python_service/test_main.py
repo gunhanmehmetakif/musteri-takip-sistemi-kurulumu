@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from fastapi import HTTPException
 from starlette.requests import Request
+from starlette.responses import Response
 
 from main import (
     daily_delivery_check,
@@ -104,6 +105,9 @@ class PythonAuthenticationTests(unittest.TestCase):
                 self.headers = headers
                 self.token = token
 
+            async def body(self):
+                return b""
+
             async def form(self):
                 return {"_csrf": self.token}
 
@@ -134,6 +138,48 @@ class PythonAuthenticationTests(unittest.TestCase):
             )
         self.assertEqual(missing_origin.status_code, 403)
         self.assertEqual(bad_token.status_code, 403)
+
+    def test_form_body_is_available_to_route_after_csrf_validation(self):
+        body = b"_csrf=valid-csrf-token&email=test%40example.com&password="
+        messages = [{"type": "http.request", "body": body, "more_body": False}]
+
+        async def receive():
+            if messages:
+                return messages.pop(0)
+            return {"type": "http.disconnect"}
+
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "https",
+            "path": "/login",
+            "raw_path": b"/login",
+            "query_string": b"",
+            "headers": [
+                (b"host", b"crm.example.com"),
+                (b"origin", b"https://crm.example.com"),
+                (b"content-type", b"application/x-www-form-urlencoded"),
+                (b"cookie", b"musteri360_csrf=valid-csrf-token"),
+            ],
+            "client": ("127.0.0.1", 12345),
+            "server": ("crm.example.com", 443),
+        }
+        request = Request(scope, receive)
+
+        async def downstream(original_request):
+            route_request = Request(original_request.scope, original_request.receive)
+            form = await route_request.form()
+            return Response(str(form.get("email", "")))
+
+        with patch.dict(
+            os.environ,
+            {"APP_BASE_URL": "https://crm.example.com", "COOKIE_SECURE": "true"},
+        ):
+            response = asyncio.run(protect_browser_requests(request, downstream))
+
+        self.assertEqual(response.body, b"test@example.com")
 
     def test_https_origins_require_secure_cookies(self):
         with patch.dict(

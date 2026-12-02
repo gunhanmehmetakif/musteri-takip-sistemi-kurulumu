@@ -28,6 +28,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from psycopg.errors import UniqueViolation
 from psycopg.rows import dict_row
+from starlette.types import Message, Receive
 
 
 UUID_PATTERN = re.compile(
@@ -128,6 +129,19 @@ def request_origin(request: Request) -> str | None:
     if not parsed.scheme or not parsed.netloc:
         return None
     return f"{parsed.scheme}://{parsed.netloc}"
+
+
+def replay_request_body(body: bytes) -> Receive:
+    delivered = False
+
+    async def receive() -> Message:
+        nonlocal delivered
+        if delivered:
+            return {"type": "http.disconnect"}
+        delivered = True
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    return receive
 
 
 def get_python_session(request: Request) -> dict[str, Any] | None:
@@ -241,11 +255,13 @@ async def protect_browser_requests(request: Request, call_next):
             "/api/cron/delivery-check",
         } or trusted_internal_request
         if not protected_by_secret:
+            form_body = None
             origin = request_origin(request)
             if not origin or origin not in trusted_origins():
                 return JSONResponse({"error": "Güvenilmeyen istek kaynağı."}, status_code=403)
             content_type = request.headers.get("content-type", "")
             if content_type.startswith(("application/x-www-form-urlencoded", "multipart/form-data")):
+                form_body = await request.body()
                 form = await request.form()
                 supplied = str(form.get("_csrf", ""))
             else:
@@ -254,6 +270,8 @@ async def protect_browser_requests(request: Request, call_next):
             expected = session["csrf_token"] if session else request.cookies.get(CSRF_COOKIE, "")
             if not expected or not supplied or not hmac.compare_digest(expected, supplied):
                 return JSONResponse({"error": "Güvenlik doğrulaması başarısız. Sayfayı yenileyip tekrar deneyin."}, status_code=403)
+            if form_body is not None:
+                request._receive = replay_request_body(form_body)
 
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
