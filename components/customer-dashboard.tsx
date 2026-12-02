@@ -78,6 +78,7 @@ export function CustomerDashboard({ user, initialCustomers }: Props) {
   const [smsConsentConfirmed, setSmsConsentConfirmed] = useState(true)
   const [smsError, setSmsError] = useState('')
   const [notice, setNotice] = useState('')
+  const [formError, setFormError] = useState('')
   const [busy, setBusy] = useState(false)
   const [form, setForm] = useState<CustomerInput>({ name: '', email: '', phone: '', company: '', totalPurchase: 0 })
 
@@ -113,6 +114,11 @@ export function CustomerDashboard({ user, initialCustomers }: Props) {
   const smsRecipients = customers.filter((customer) => customer.phone?.trim())
   const selectedSmsCount = smsCustomerIds.length
   const smsCharacterCount = Array.from(smsMessage).length
+
+  function openCustomerForm() {
+    setFormError('')
+    setIsFormOpen(true)
+  }
 
   function openSmsComposer(customerId?: string) {
     setSmsCustomerIds(customerId ? [customerId] : [])
@@ -164,6 +170,7 @@ export function CustomerDashboard({ user, initialCustomers }: Props) {
   async function addCustomer(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setBusy(true)
+    setFormError('')
     try {
       const response = await fetch('/api/customers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) })
       const result = await response.json()
@@ -172,7 +179,7 @@ export function CustomerDashboard({ user, initialCustomers }: Props) {
       setForm({ name: '', email: '', phone: '', company: '', totalPurchase: 0 })
       setIsFormOpen(false)
       setNotice('Müşteri listenize eklendi.')
-    } catch (error) { setNotice(error instanceof Error ? error.message : 'Bir hata oluştu.') }
+    } catch (error) { setFormError(error instanceof Error ? error.message : 'Müşteri kaydedilemedi. Lütfen tekrar deneyin.') }
     finally { setBusy(false) }
   }
 
@@ -324,7 +331,7 @@ export function CustomerDashboard({ user, initialCustomers }: Props) {
       <main className="crm-main" id="dashboard">
         <header className="topbar"><div className="breadcrumb"><span>Çalışma Alanı</span><span className="crumb-divider">/</span><strong>Müşteri yönetimi</strong></div><div className="topbar-right"><span className="live-status"><span /> Verileriniz güvende</span><div className="mini-avatar">{(user.name || user.email).slice(0, 1).toLocaleUpperCase('tr-TR')}</div></div></header>
         <div className="page-content">
-          <section className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line" /> MÜŞTERİ İLİŞKİLERİ</div><h1>Müşteriler</h1><p>Müşteri ilişkilerinizi tek bir yerden yönetin.</p></div><button className="primary-button" onClick={() => setIsFormOpen(true)}><Plus /> Yeni müşteri ekle</button></section>
+          <section className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line" /> MÜŞTERİ İLİŞKİLERİ</div><h1>Müşteriler</h1><p>Müşteri ilişkilerinizi tek bir yerden yönetin.</p></div><button className="primary-button" onClick={openCustomerForm}><Plus /> Yeni müşteri ekle</button></section>
           <section className="stats-grid" aria-label="Müşteri özetleri">
             <article className="stat-card"><div className="stat-top"><span className="stat-label">Toplam müşteri</span><span className="stat-icon stat-icon-blue"><Users /></span></div><strong className="stat-value">{customers.length.toLocaleString('tr-TR')}</strong><span className="stat-caption">Kayıtlı müşteri profili</span></article>
             <article className="stat-card"><div className="stat-top"><span className="stat-label">Toplam alışveriş</span><span className="stat-icon stat-icon-green"><CircleDollarSign /></span></div><strong className="stat-value">{currency.format(totalRevenue)} TL</strong><span className="stat-caption">Tüm müşterilerinizin toplamı</span></article>
@@ -347,7 +354,7 @@ export function CustomerDashboard({ user, initialCustomers }: Props) {
           </section>
 
           <section className="customer-panel" id="customers">
-            <div className="panel-heading"><div><h2>Müşteri listeniz</h2><p>Tüm müşteri bilgileri ve alışveriş geçmişi özeti</p></div><div className="panel-actions"><button className="secondary-button template-button" onClick={downloadTemplate}><Download /> Şablon</button><button className="secondary-button" onClick={() => fileInput.current?.click()} disabled={busy}><CloudUpload /> CSV aktar</button><input ref={fileInput} type="file" accept=".csv,text/csv" className="sr-only" aria-label="CSV müşteri dosyası seç" onChange={(event) => importCsv(event.target.files?.[0])} /><button className="secondary-button sms-open-button" onClick={() => openSmsComposer()} disabled={!smsRecipients.length}><Send /> SMS gönder</button><button className="primary-button panel-add" onClick={() => setIsFormOpen(true)}><Plus /> Ekle</button></div></div>
+            <div className="panel-heading"><div><h2>Müşteri listeniz</h2><p>Tüm müşteri bilgileri ve alışveriş geçmişi özeti</p></div><div className="panel-actions"><button className="secondary-button template-button" onClick={downloadTemplate}><Download /> Şablon</button><button className="secondary-button" onClick={() => fileInput.current?.click()} disabled={busy}><CloudUpload /> CSV aktar</button><input ref={fileInput} type="file" accept=".csv,text/csv" className="sr-only" aria-label="CSV müşteri dosyası seç" onChange={(event) => importCsv(event.target.files?.[0])} /><button className="secondary-button sms-open-button" onClick={() => openSmsComposer()} disabled={!smsRecipients.length}><Send /> SMS gönder</button><button className="primary-button panel-add" onClick={openCustomerForm}><Plus /> Ekle</button></div></div>
             <div className="toolbar"><label className="search-box"><Search /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="İsim, e-posta veya telefon ara..." aria-label="Müşteri ara" />{search && <button onClick={() => setSearch('')} aria-label="Aramayı temizle"><X /></button>}</label><div className="toolbar-controls"><div className="filter-control"><SlidersHorizontal /><select aria-label="Müşteri filtresi" value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)}><option value="all">Tüm müşteriler</option><option value="vip">VIP müşteriler</option><option value="recent">Yeni eklenenler</option></select><ChevronDown /></div><div className="filter-control sort-control"><ArrowUpDown /><select aria-label="Sıralama ölçütü" value={sortBy} onChange={(event) => setSortBy(event.target.value as typeof sortBy)}><option value="purchase">Alışveriş tutarı</option><option value="recent">En yeni</option><option value="name">İsim (A–Z)</option></select><ChevronDown /></div></div></div>
             {notice && <div className="notice" role="status"><Check /> {notice}<button aria-label="Bildirimi kapat" onClick={() => setNotice('')}><X /></button></div>}
             <div className="table-wrap"><table><thead><tr><th>MÜŞTERİ</th><th>İLETİŞİM BİLGİLERİ</th><th>ŞİRKET</th><th>TOPLAM ALIŞVERİŞ</th><th>KAYIT TARİHİ</th><th>İŞLEMLER</th></tr></thead><tbody>
@@ -368,7 +375,7 @@ export function CustomerDashboard({ user, initialCustomers }: Props) {
                       <a className="contact-call-button" href={`tel:${customer.phone}`} aria-label={`${customer.name} müşterisini ara`}>Ara</a>
                     </div>
                   )}{!customer.email && !customer.phone && <span className="muted">Bilgi eklenmemiş</span>}</div></td><td><span className="company-label">{customer.company || '—'}</span></td><td><strong className="purchase-value">{currency.format(customer.totalPurchase)} TL</strong></td><td><span className="date-label" suppressHydrationWarning>{formatCustomerDate(customer.createdAt)}</span></td><td><div className="row-actions"><button type="button" className="row-action-btn edit-btn" onClick={() => openEditCustomer(customer)} title="Telefon, e-posta ve müşteri bilgilerini düzenle"><Pencil /> Düzenle</button><button type="button" className="row-action-btn tx-btn" onClick={() => openTransactionModal(customer)} title="Alışveriş, iade veya değişim işlemi kaydet"><ArrowLeftRight /> İşlem Yap</button><button className="icon-button row-menu" aria-label={`${customer.name} müşterisini sil`} onClick={() => deleteCustomer(customer)} title="Müşteriyi sil"><Trash2 /></button></div></td></tr>)}
-              {filteredCustomers.length === 0 && <tr><td colSpan={6}><div className="empty-state"><span className="empty-icon"><Users /></span><strong>{customers.length ? 'Eşleşen müşteri bulunamadı' : 'İlk müşterinizi ekleyin'}</strong><p>{customers.length ? 'Arama veya filtre ölçütlerinizi değiştirebilirsiniz.' : 'Manuel olarak ekleyin veya CSV dosyanızdan içe aktarın.'}</p>{!customers.length && <button className="primary-button" onClick={() => setIsFormOpen(true)}><Plus /> Müşteri ekle</button>}</div></td></tr>}
+              {filteredCustomers.length === 0 && <tr><td colSpan={6}><div className="empty-state"><span className="empty-icon"><Users /></span><strong>{customers.length ? 'Eşleşen müşteri bulunamadı' : 'İlk müşterinizi ekleyin'}</strong><p>{customers.length ? 'Arama veya filtre ölçütlerinizi değiştirebilirsiniz.' : 'Manuel olarak ekleyin veya CSV dosyanızdan içe aktarın.'}</p>{!customers.length && <button className="primary-button" onClick={openCustomerForm}><Plus /> Müşteri ekle</button>}</div></td></tr>}
             </tbody></table></div>
             <footer className="table-footer"><span><strong>{filteredCustomers.length}</strong> müşteri gösteriliyor</span><span>Sıralama: <strong>{sortBy === 'purchase' ? 'Alışveriş tutarı' : sortBy === 'name' ? 'İsim' : 'En yeni'}</strong></span></footer>
           </section>
@@ -376,7 +383,30 @@ export function CustomerDashboard({ user, initialCustomers }: Props) {
         </div>
       </main>
 
-      {isFormOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setIsFormOpen(false) }}><section className="customer-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div className="modal-heading"><div><span className="modal-kicker">YENİ KAYIT</span><h2 id="modal-title">Müşteri ekle</h2><p>Müşteri iletişim ve alışveriş bilgilerini girin.</p></div><button className="icon-button" onClick={() => setIsFormOpen(false)} aria-label="Pencereyi kapat"><X /></button></div><form onSubmit={addCustomer}><label>Ad soyad <span>*</span><input required maxLength={120} autoFocus value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Örn. Deniz Yılmaz" /></label><div className="form-row"><label>E-posta<input type="email" maxLength={254} value={form.email || ''} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="deniz@ornek.com" /></label><label>Telefon<input type="tel" maxLength={40} value={form.phone || ''} onChange={(event) => setForm({ ...form, phone: event.target.value })} placeholder="05xx xxx xx xx" /></label></div><label>Şirket<input maxLength={160} value={form.company || ''} onChange={(event) => setForm({ ...form, company: event.target.value })} placeholder="Şirket adı (isteğe bağlı)" /></label><label>Toplam alışveriş tutarı <div className="amount-input"><span>TL</span><input type="number" min="0" max="1000000000" step="0.01" value={form.totalPurchase} onChange={(event) => setForm({ ...form, totalPurchase: Number(event.target.value) })} /></div></label><div className="modal-footer"><button type="button" className="secondary-button" onClick={() => setIsFormOpen(false)}>Vazgeç</button><button className="primary-button" disabled={busy}>{busy ? 'Kaydediliyor…' : <><Plus /> Müşteriyi kaydet</>}</button></div></form></section></div>}
+      {isFormOpen && (
+        <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setIsFormOpen(false) }}>
+          <section className="customer-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+            <div className="modal-heading">
+              <div><span className="modal-kicker">YENİ KAYIT</span><h2 id="modal-title">Müşteri ekle</h2><p>Müşteri iletişim ve alışveriş bilgilerini girin.</p></div>
+              <button className="icon-button" onClick={() => setIsFormOpen(false)} disabled={busy} aria-label="Pencereyi kapat"><X /></button>
+            </div>
+            {formError && <div className="sms-error" role="alert">{formError}</div>}
+            <form onSubmit={addCustomer}>
+              <label>Ad soyad <span>*</span><input required maxLength={120} autoFocus value={form.name} onChange={(event) => { setForm({ ...form, name: event.target.value }); setFormError('') }} placeholder="Örn. Deniz Yılmaz" /></label>
+              <div className="form-row">
+                <label>E-posta<input type="email" maxLength={254} value={form.email || ''} onChange={(event) => { setForm({ ...form, email: event.target.value }); setFormError('') }} placeholder="deniz@ornek.com" /></label>
+                <label>Telefon<input type="tel" maxLength={40} value={form.phone || ''} onChange={(event) => { setForm({ ...form, phone: event.target.value }); setFormError('') }} placeholder="05xx xxx xx xx" /></label>
+              </div>
+              <label>Şirket<input maxLength={160} value={form.company || ''} onChange={(event) => { setForm({ ...form, company: event.target.value }); setFormError('') }} placeholder="Şirket adı (isteğe bağlı)" /></label>
+              <label>Toplam alışveriş tutarı <div className="amount-input"><span>TL</span><input type="number" min="0" max="1000000000" step="0.01" value={form.totalPurchase} onChange={(event) => { setForm({ ...form, totalPurchase: Number(event.target.value) }); setFormError('') }} /></div></label>
+              <div className="modal-footer">
+                <button type="button" className="secondary-button" onClick={() => setIsFormOpen(false)} disabled={busy}>Vazgeç</button>
+                <button className="primary-button" disabled={busy}>{busy ? 'Kaydediliyor…' : <><Plus /> Müşteriyi kaydet</>}</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
 
       {isSmsOpen && (
         <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !smsBusy) setIsSmsOpen(false) }}>
