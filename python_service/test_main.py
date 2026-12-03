@@ -14,20 +14,13 @@ from fastapi import HTTPException
 from starlette.requests import Request
 from starlette.responses import Response
 
-from main import (
-    daily_delivery_check,
-    delivery_delay_message,
-    get_reports,
-    hash_password,
-    normalize_customer,
-    protect_browser_requests,
-    require_internal_token,
-    require_internal_user,
-    verify_password,
-    update_order,
-    validate_runtime_config,
-    validate_uuid,
-)
+from routers.cron import daily_delivery_check
+from services.alerts import delivery_delay_message
+from routers.reports import get_reports
+from security import hash_password, protect_browser_requests, require_internal_token, require_internal_user, verify_password
+from validation import normalize_customer, validate_uuid
+from routers.orders import update_order
+from config import validate_runtime_config
 
 
 class InternalAuthenticationTests(unittest.TestCase):
@@ -373,8 +366,8 @@ class OrderNotificationTests(unittest.TestCase):
         body = {"status": next_status}
         if delivery_code is not None:
             body["deliveryCode"] = delivery_code
-        with patch("main.database_url", return_value="postgresql://test"), patch(
-            "main.psycopg.connect", return_value=connection
+        with patch("services.orders.database_url", return_value="postgresql://test"), patch(
+            "db.psycopg.connect", return_value=connection
         ):
             result = asyncio.run(
                 update_order(
@@ -409,8 +402,8 @@ class DeliveryAlertTests(unittest.TestCase):
 
     def test_daily_job_uses_idempotent_demo_alert_insert(self):
         connection = FakeDeliveryConnection(["new-alert"])
-        with patch("main.database_url", return_value="postgresql://test"), patch(
-            "main.psycopg.connect", return_value=connection
+        with patch("services.alerts.database_url", return_value="postgresql://test"), patch(
+            "db.psycopg.connect", return_value=connection
         ):
             result = daily_delivery_check(None)
 
@@ -426,8 +419,8 @@ class DeliveryAlertTests(unittest.TestCase):
 class ReportTests(unittest.TestCase):
     def test_reports_aggregate_values_and_apply_consistent_vip_rules(self):
         connection = FakeReportConnection()
-        with patch("main.database_url", return_value="postgresql://test"), patch(
-            "main.psycopg.connect", return_value=connection
+        with patch("services.reports.database_url", return_value="postgresql://test"), patch(
+            "db.psycopg.connect", return_value=connection
         ):
             result = get_reports("authenticated-user")
 
