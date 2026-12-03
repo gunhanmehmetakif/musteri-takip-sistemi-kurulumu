@@ -1449,6 +1449,7 @@ def orders_page(request: Request):
         else:
             order["sms_url"] = ""
             order["whatsapp_url"] = ""
+        orders.append(order)
     return render_page(
         request,
         "orders.html",
