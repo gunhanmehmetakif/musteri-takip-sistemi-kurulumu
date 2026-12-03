@@ -206,8 +206,14 @@ async def customer_import_form(request: Request):
     if len(content) > 2_000_000:
         return redirect_with_flash("/", error="CSV dosyası en fazla 2 MB olabilir.")
     try:
-        text = content.decode("utf-8-sig")
-        reader = csv.DictReader(io.StringIO(text))
+        try:
+            text = content.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            # Excel on Turkish Windows saves CSV as Windows-1254.
+            text = content.decode("cp1254")
+        header_line = text.split("\n", 1)[0]
+        delimiter = ";" if header_line.count(";") > header_line.count(",") else ","
+        reader = csv.DictReader(io.StringIO(text), delimiter=delimiter)
         if not reader.fieldnames:
             raise HTTPException(status_code=400, detail="CSV dosyasında sütun başlıkları bulunamadı.")
         normalized_headers = {
