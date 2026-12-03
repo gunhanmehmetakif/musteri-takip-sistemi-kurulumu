@@ -52,7 +52,7 @@ async def create_order(body: dict[str, Any], user_id: str):
                      (user_id, customer_id, item_name, amount, delivery_code,
                       estimated_delivery_days, estimated_delivery)
                    VALUES (%s, %s, %s, %s, %s, %s,
-                     CASE WHEN %s::integer IS NULL THEN NULL ELSE CURRENT_DATE + %s END)
+                     CASE WHEN %s::integer IS NULL THEN NULL ELSE CURRENT_DATE + %s::integer END)
                    RETURNING id""",
                 (user_id, customer_id, item_name, amount, delivery_code,
                  estimated_days, estimated_days, estimated_days),
