@@ -13,12 +13,27 @@ from urllib.parse import urlsplit
 
 from fastapi import Header, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
+from fastapi.templating import Jinja2Templates
 from psycopg.rows import dict_row
 from starlette.types import Message, Receive
 
 
 from db import connect
-from config import CSRF_COOKIE, SESSION_COOKIE, SESSION_MAX_AGE, PASSWORD_SCRYPT, database_url, secure_cookies, trusted_origins
+from config import CSRF_COOKIE, SESSION_COOKIE, SESSION_MAX_AGE, PASSWORD_SCRYPT, SERVICE_ROOT, database_url, secure_cookies, trusted_origins
+
+error_templates = Jinja2Templates(directory=str(SERVICE_ROOT / "templates"))
+
+
+def browser_error(request: Request, status_code: int, detail: str):
+    if not request.url.path.startswith("/api/") and "text/html" in request.headers.get("accept", ""):
+        return error_templates.TemplateResponse(
+            request=request,
+            name="error.html",
+            context={"message": detail, "status_code": status_code},
+            status_code=status_code,
+        )
+    return JSONResponse(status_code=status_code, content={"error": detail})
+
 
 def request_origin(request: Request) -> str | None:
     origin = request.headers.get("origin")
@@ -119,7 +134,7 @@ async def protect_browser_requests(request: Request, call_next):
             form_body = None
             origin = request_origin(request)
             if not origin or origin not in trusted_origins():
-                return JSONResponse({"error": "Güvenilmeyen istek kaynağı."}, status_code=403)
+                return browser_error(request, 403, "Güvenilmeyen istek kaynağı.")
             content_type = request.headers.get("content-type", "")
             if content_type.startswith(("application/x-www-form-urlencoded", "multipart/form-data")):
                 form_body = await request.body()
@@ -130,13 +145,13 @@ async def protect_browser_requests(request: Request, call_next):
             session = get_python_session(request)
             expected = session["csrf_token"] if session else request.cookies.get(CSRF_COOKIE, "")
             if not expected or not supplied or not hmac.compare_digest(expected, supplied):
-                return JSONResponse({"error": "Güvenlik doğrulaması başarısız. Sayfayı yenileyip tekrar deneyin."}, status_code=403)
+                return browser_error(request, 403, "Güvenlik doğrulaması başarısız. Sayfayı yenileyip tekrar deneyin.")
             if form_body is not None:
                 request._receive = replay_request_body(form_body)
 
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
-    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
     response.headers.setdefault("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; form-action 'self'; frame-ancestors 'self'; base-uri 'self'")

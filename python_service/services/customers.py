@@ -8,7 +8,7 @@ from psycopg.rows import dict_row
 
 from config import database_url
 from db import connect
-from validation import validate_uuid, text_value, decimal_value, normalize_customer, customer_json, transaction_json
+from validation import validate_uuid, text_value, decimal_value, normalize_customer, customer_json, transaction_json, clamp_page
 
 def list_customers(user_id: str):
     with connect(database_url(), row_factory=dict_row) as connection:
@@ -149,7 +149,7 @@ async def create_transaction(customer_id: str, body: dict[str, Any], user_id: st
             ).fetchone()
     return {"transaction": transaction_json(transaction), "customer": customer_json(updated_customer)}
 
-def get_customers_page_data(user_id: str, search: str, customer_filter: str, sort: str, direction: str) -> dict[str, Any]:
+def get_customers_page_data(user_id: str, search: str, customer_filter: str, sort: str, direction: str, raw_page: str = "1") -> dict[str, Any]:
     sort_columns = {"created": "created_at", "name": "lower(name)", "value": "total_purchase"}
     if sort not in sort_columns:
         sort = "created"
@@ -167,12 +167,17 @@ def get_customers_page_data(user_id: str, search: str, customer_filter: str, sor
         where.append("created_at >= now() - interval '30 days'")
     query = " AND ".join(where)
     with connect(database_url(), row_factory=dict_row) as connection:
+        filtered_count = connection.execute(
+            f"SELECT count(*) AS total FROM customers WHERE {query}",
+            parameters,
+        ).fetchone()["total"]
+        page, page_count = clamp_page(raw_page, filtered_count)
         customers = connection.execute(
             f"""SELECT id, name, email, phone, company, total_purchase, created_at
                 FROM customers WHERE {query}
                 ORDER BY {sort_columns[sort]} {direction.upper()}, created_at DESC
-                LIMIT 500""",
-            parameters,
+                LIMIT %s OFFSET %s""",
+            (*parameters, 50, (page - 1) * 50),
         ).fetchall()
         stats = connection.execute(
             """SELECT count(*) AS total,
@@ -184,7 +189,7 @@ def get_customers_page_data(user_id: str, search: str, customer_filter: str, sor
             (user_id,),
         ).fetchone()
     rows = [customer_json(row) for row in customers]
-    return {"customers": rows, "stats": stats, "sort": sort, "direction": direction}
+    return {"customers": rows, "stats": stats, "sort": sort, "direction": direction, "filtered_count": filtered_count, "page": page, "page_count": page_count}
 
 
 def get_customer_detail_data(user_id: str, customer_id: str) -> dict[str, Any]:

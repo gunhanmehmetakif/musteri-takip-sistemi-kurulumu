@@ -23,7 +23,7 @@
   {% endif %}
 </section>
 <section class="customer-panel order-list-panel">
-  <div class="panel-heading"><div><h2>Sipariş listesi</h2><p>{{ orders|length }} sipariş</p></div><span class="demo-label">Bildirimler demo amaçlıdır</span></div>
+  <div class="panel-heading"><div><h2>Sipariş listesi</h2><p>{{ filtered_count }} sipariş</p></div><span class="demo-label">Bildirimler demo amaçlıdır</span></div>
   <div class="table-wrap"><table class="orders-table">
     <thead><tr><th>SİPARİŞ</th><th>MÜŞTERİ</th><th>TUTAR</th><th>TESLİMAT</th><th>DURUMU GÜNCELLE</th><th>MESAJ ÖNİZLEMESİ</th></tr></thead>
     <tbody>
@@ -72,5 +72,6 @@
     {% endfor %}
     </tbody>
   </table></div>
+  <div class="table-footer pagination"><span>{{ page_start }}–{{ page_end }} / {{ filtered_count }} kayıt</span>{% if page_count > 1 %}<nav aria-label="Sipariş sayfaları">{% if page > 1 %}<a class="secondary-button" href="/orders?page={{ page - 1 }}">‹ Önceki</a>{% endif %}{% if page < page_count %}<a class="secondary-button" href="/orders?page={{ page + 1 }}">Sonraki ›</a>{% endif %}</nav>{% endif %}</div>
 </section>
 {% endblock %}

@@ -43,7 +43,7 @@ def orders_page(request: Request):
     session = get_python_session(request)
     if not session:
         return RedirectResponse("/login", status_code=303)
-    page_data = order_services.get_orders_page_data(session["id"])
+    page_data = order_services.get_orders_page_data(session["id"], request.query_params.get("page", "1"))
     return render_page(
         request,
         "orders.html",
@@ -51,6 +51,11 @@ def orders_page(request: Request):
             "user": session,
             "active": "orders",
             "orders": page_data["orders"],
+            "page": page_data["page"],
+            "page_count": page_data["page_count"],
+            "filtered_count": page_data["filtered_count"],
+            "page_start": (page_data["page"] - 1) * 50 + 1 if page_data["filtered_count"] else 0,
+            "page_end": min(page_data["page"] * 50, page_data["filtered_count"]),
             "customers": page_data["customers"],
             "statuses": ORDER_STATUSES,
             "status_labels": {

@@ -101,3 +101,12 @@ def normalize_email(value: Any) -> str:
     if len(email) > 254 or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
         raise HTTPException(status_code=400, detail="Geçerli bir e-posta adresi girin.")
     return email
+
+
+def clamp_page(raw_page: str, total: int, page_size: int = 50) -> tuple[int, int]:
+    try:
+        page = max(1, int(raw_page))
+    except (TypeError, ValueError):
+        page = 1
+    page_count = max(1, (total + page_size - 1) // page_size)
+    return min(page, page_count), page_count

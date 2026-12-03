@@ -263,6 +263,7 @@ class FakeDeliveryConnection:
         self.created_ids = created_ids
         self.query = ""
         self.params = ()
+        self.queries = []
 
     def __enter__(self):
         return self
@@ -271,6 +272,11 @@ class FakeDeliveryConnection:
         return False
 
     def execute(self, query, params=()):
+        self.queries.append(query)
+        if query.startswith("DELETE FROM python_auth_sessions"):
+            return SimpleNamespace(rowcount=2)
+        if query.startswith("DELETE FROM python_auth_attempts"):
+            return SimpleNamespace(rowcount=3)
         self.query = query
         self.params = params
         return FakeManyCursor([{"id": item} for item in self.created_ids])
@@ -407,7 +413,7 @@ class DeliveryAlertTests(unittest.TestCase):
         ):
             result = daily_delivery_check(None)
 
-        self.assertEqual(result, {"created": 1, "simulation": True})
+        self.assertEqual(result, {"created": 1, "simulation": True, "expiredSessionsDeleted": 2, "authAttemptsDeleted": 3})
         self.assertIn("ON CONFLICT (order_id, estimated_delivery) DO NOTHING", connection.query)
         self.assertIn("o.estimated_delivery < CURRENT_DATE", connection.query)
         self.assertIn("o.status <> 'delivered'", connection.query)

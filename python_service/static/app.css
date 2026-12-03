@@ -733,3 +733,8 @@ td { height: 66px; padding: 10px 13px; border-top: 1px solid #edf0f4; color: #59
   .report-section-heading { padding-right: 12px; padding-left: 12px; }
   .monthly-chart { padding-right: 12px; padding-left: 12px; }
 }
+
+
+.pagination { flex-wrap: wrap; gap: 10px; padding-top: 10px; padding-bottom: 10px; font-size: 11px; }
+.pagination nav { display: flex; flex-wrap: wrap; gap: 8px; }
+.pagination .secondary-button { min-height: 44px; padding: 0 16px; font-size: 12px; }

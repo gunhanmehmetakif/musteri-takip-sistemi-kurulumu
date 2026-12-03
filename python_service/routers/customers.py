@@ -2,7 +2,7 @@ import csv
 import io
 import re
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
@@ -76,12 +76,23 @@ def customers_page(request: Request):
     customer_filter = request.query_params.get("filter", "all")
     sort = request.query_params.get("sort", "created")
     direction = request.query_params.get("direction", "desc")
-    page_data = customer_services.get_customers_page_data(user_id, search, customer_filter, sort, direction)
+    page_data = customer_services.get_customers_page_data(
+        user_id, search, customer_filter, sort, direction, request.query_params.get("page", "1")
+    )
     rows = page_data["customers"]
     stats = page_data["stats"]
     sort = page_data["sort"]
     direction = page_data["direction"]
+    query_params = {"q": search, "filter": customer_filter, "sort": sort, "direction": direction}
+    page = page_data["page"]
     context = {
+        "page": page,
+        "page_count": page_data["page_count"],
+        "filtered_count": page_data["filtered_count"],
+        "page_start": (page - 1) * 50 + 1 if page_data["filtered_count"] else 0,
+        "page_end": min(page * 50, page_data["filtered_count"]),
+        "previous_url": "/customers?" + urlencode({**query_params, "page": page - 1}),
+        "next_url": "/customers?" + urlencode({**query_params, "page": page + 1}),
         "user": session,
         "active": "customers",
         "customers": rows,
@@ -145,10 +156,13 @@ async def customer_update_form(request: Request, customer_id: str):
 
 
 @forms_router.post("/customers/{customer_id}/delete")
-def customer_delete_form(request: Request, customer_id: str):
+async def customer_delete_form(request: Request, customer_id: str):
     session = get_python_session(request)
     if not session:
         return RedirectResponse("/login", status_code=303)
+    form = await request.form()
+    if form.get("confirmDelete") != "on":
+        return redirect_with_flash(f"/customers/{quote(customer_id)}", error="Silmek için onay kutusunu işaretleyin.")
     try:
         customer_services.delete_customer(customer_id, session["id"])
     except Exception as error:

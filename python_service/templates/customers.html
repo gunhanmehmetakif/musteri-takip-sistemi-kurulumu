@@ -57,7 +57,7 @@
       </tbody>
     </table>
   </div>
-  <div class="table-footer"><span>En fazla 500 kayıt gösterilir</span><span><strong>{{ total_customers }}</strong> toplam müşteri</span></div>
+  <div class="table-footer pagination"><span>{{ page_start }}–{{ page_end }} / {{ filtered_count }} kayıt</span>{% if page_count > 1 %}<nav aria-label="Müşteri sayfaları">{% if page > 1 %}<a class="secondary-button" href="{{ previous_url }}">‹ Önceki</a>{% endif %}{% if page < page_count %}<a class="secondary-button" href="{{ next_url }}">Sonraki ›</a>{% endif %}</nav>{% endif %}</div>
 </section>
 {% if customers %}
       <details class="customer-panel form-panel bulk-message-panel collapsible-panel">

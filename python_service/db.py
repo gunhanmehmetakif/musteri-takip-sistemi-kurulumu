@@ -22,11 +22,11 @@ def apply_migrations() -> None:
     migration_paths = sorted((Path(__file__).parent / "migrations").glob("*.sql"))
     with connect(database_url()) as connection:
         with connection.transaction():
+            connection.execute("SELECT pg_advisory_xact_lock(360001)")
             for migration_path in migration_paths:
                 migration = migration_path.read_text(encoding="utf-8")
-                for statement in migration.split(";"):
-                    if statement.strip():
-                        connection.execute(statement)
+                connection.execute(migration)
+                print(f"Applied {migration_path.name}")
 
 
 def connect(url: str, **kwargs):

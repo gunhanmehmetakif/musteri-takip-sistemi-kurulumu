@@ -11,7 +11,7 @@ from psycopg.rows import dict_row
 
 from config import ORDER_STATUSES, NOTIFICATION_MESSAGES, database_url
 from db import ORDER_SELECT, connect
-from validation import validate_uuid, text_value, decimal_value, order_json
+from validation import validate_uuid, text_value, decimal_value, order_json, clamp_page
 from utils.phone import normalize_tr_mobile
 
 def get_order(connection: psycopg.Connection, user_id: str, order_id: str) -> dict[str, Any] | None:
@@ -109,15 +109,20 @@ async def update_order(order_id: str, body: dict[str, Any], user_id: str):
             row = get_order(connection, user_id, order_id)
     return {"order": order_json(row), "notification": notification}
 
-def get_orders_page_data(user_id: str) -> dict[str, Any]:
+def get_orders_page_data(user_id: str, raw_page: str = "1") -> dict[str, Any]:
     with connect(database_url(), row_factory=dict_row) as connection:
         customer_rows = connection.execute(
             "SELECT id, name FROM customers WHERE user_id = %s ORDER BY name",
             (user_id,),
         ).fetchall()
-        order_rows = connection.execute(
-            ORDER_SELECT + " WHERE o.user_id = %s ORDER BY o.created_at DESC LIMIT 500",
+        filtered_count = connection.execute(
+            "SELECT count(*) AS total FROM orders WHERE user_id = %s",
             (user_id,),
+        ).fetchone()["total"]
+        page, page_count = clamp_page(raw_page, filtered_count)
+        order_rows = connection.execute(
+            ORDER_SELECT + " WHERE o.user_id = %s ORDER BY o.created_at DESC LIMIT %s OFFSET %s",
+            (user_id, 50, (page - 1) * 50),
         ).fetchall()
     orders = []
     for row in order_rows:
@@ -134,6 +139,9 @@ def get_orders_page_data(user_id: str) -> dict[str, Any]:
         orders.append(order)
     return {
         "orders": orders,
+        "filtered_count": filtered_count,
+        "page": page,
+        "page_count": page_count,
         "customers": [{"id": str(row["id"]), "name": row["name"]} for row in customer_rows],
     }
 

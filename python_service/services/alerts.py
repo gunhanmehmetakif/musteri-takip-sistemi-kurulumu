@@ -23,7 +23,18 @@ def create_delivery_alerts() -> dict[str, Any]:
                RETURNING id""",
             (DELAY_APOLOGY, DELAY_PROMISE),
         ).fetchall()
-    return {"created": len(created), "simulation": True}
+        expired_sessions = connection.execute(
+            "DELETE FROM python_auth_sessions WHERE expires_at < now()"
+        ).rowcount
+        auth_attempts = connection.execute(
+            "DELETE FROM python_auth_attempts WHERE window_started_at < now() - interval '1 day'"
+        ).rowcount
+    return {
+        "created": len(created),
+        "simulation": True,
+        "expiredSessionsDeleted": expired_sessions,
+        "authAttemptsDeleted": auth_attempts,
+    }
 
 def delivery_delay_message(customer_name: str) -> str:
     return (
