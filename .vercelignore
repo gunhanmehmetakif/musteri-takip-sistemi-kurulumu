@@ -1,0 +1,6 @@
+.venv
+**/.venv
+**/__pycache__
+**/*.pyc
+.env*
+python_service/test_*.py

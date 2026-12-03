@@ -1,4 +1,5 @@
 {
+  "buildCommand": "python3 python_service/migrate.py",
   "crons": [
     {
       "path": "/api/cron/delivery-check",

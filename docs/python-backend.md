@@ -1,84 +1,62 @@
 # Python application service
 
-The browser UI, form actions, authentication, customer/order APIs, reports, and scheduled delivery checks are served by FastAPI. Vercel continues to host the public domain and forwards requests to the separately hosted Python service using the Next.js external rewrite. PostgreSQL remains the source of truth; no customer, order, or account records are copied to a new database.
+The whole application — browser UI, form actions, authentication, customer/order APIs, reports and the scheduled delivery check — is a FastAPI app deployed on Vercel as a single Python function. There is no separate Python host (Render) and no Next.js proxy. PostgreSQL (Neon) is the source of truth.
 
-## Production environment
+## Layout
 
-Configure the Python service:
+- `index.py` (repository root): Vercel entrypoint; adds `python_service/` to the import path and exposes `app`.
+- `requirements.txt` (root): Python dependencies.
+- `python_service/main.py`: builds the FastAPI app and includes the routers.
+- `python_service/config.py`, `db.py`, `security.py`, `validation.py`, `templating.py`: settings, database access and migrations, sessions/CSRF/passwords, input validation, template helpers.
+- `python_service/services/`: business logic, called by both HTML form handlers and JSON API routes.
+- `python_service/routers/`: HTTP handlers.
+- `python_service/migrate.py`, `python_service/migrations/`: schema command and ordered, idempotent SQL files.
+
+## Environment
 
 | Variable | Required | Description |
 | --- | --- | --- |
-| `DATABASE_URL` | Yes | Existing PostgreSQL database URL. Use the same database that contains the Better Auth `user` and `account` records and CRM data. |
-| `APP_BASE_URL` | Yes | Public application origin, e.g. `https://musteri-takip-sistemi-kurulumu.vercel.app`. This is used for CSRF origin validation and password-reset links. |
-| `COOKIE_SECURE` | Yes in production | Set to `true` so session and CSRF cookies are sent only over HTTPS. |
-| `CRON_SECRET` | Yes for scheduled checks | Strong random bearer token configured identically in Vercel. |
-| `GMAIL_USER` | For password reset | Gmail address used as the SMTP sender. |
-| `GMAIL_APP_PASSWORD` | For password reset | Gmail App Password; remove spaces before saving. Never use the account's normal password. |
-| `SMTP_HOST` | Optional | SMTP host; defaults to `smtp.gmail.com`. |
-| `SMTP_PORT` | Optional | TLS SMTP port; defaults to `465`. |
-| `PYTHON_API_SECRET` | Legacy proxy only | Shared server-only secret retained for the existing `/api/v1` internal API routes. The public UI and cron flow do not require it. |
+| `DATABASE_URL` | Yes | PostgreSQL URL. With Neon, prefer the pooled (`-pooler`) host. Added automatically when a Neon store is connected to the Vercel project. |
+| `APP_BASE_URL` | Yes | Public origin(s), comma-separated, e.g. `https://musteri-takip-sistemi-kurulumu.vercel.app`. Used for CSRF origin checks and password-reset links. |
+| `COOKIE_SECURE` | Yes in production | `true`, so session/CSRF cookies are HTTPS-only. Also enables the HSTS header. |
+| `CRON_SECRET` | Yes for the daily job | Strong random token. Vercel Cron sends it as `Authorization: Bearer ...` to `/api/cron/delivery-check`. |
+| `GMAIL_USER`, `GMAIL_APP_PASSWORD` | For password reset | Gmail sender and App Password (no spaces). |
+| `SMTP_HOST`, `SMTP_PORT` | Optional | Defaults `smtp.gmail.com`, `465`. |
+| `PYTHON_API_SECRET` | Legacy only | Shared secret for the old internal `/api/v1` routes (`X-Internal-Token`). Not needed by the UI or cron. |
 
-Configure Vercel:
-
-| Variable | Description |
-| --- | --- |
-| `PYTHON_API_URL` | HTTPS base URL of the deployed Python service, with no trailing slash or `/health`. |
-| `CRON_SECRET` | Same strong token as on Python; used by Vercel Cron to authenticate the daily check. |
-
-Generate secrets outside the repository, for example with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Do not commit credentials or expose secrets through `NEXT_PUBLIC_` variables. Keep the Python database connection and SMTP credentials only on the Python host.
+Generate secrets with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Never commit them.
 
 ## Deploy
 
-Deploy `python_service` as a Python 3.11+ web service:
+1. Back up the production database.
+2. Import the repository in Vercel (framework preset: Other). Vercel detects the FastAPI `app` in `index.py` and installs `requirements.txt`.
+3. Connect the database and set the variables above for Production (and Preview if used).
+4. The schema is applied during every build: `vercel.json` sets `buildCommand` to `python3 python_service/migrate.py` (Vercel exposes the project's environment variables, including `DATABASE_URL`, to the build). Migrations no longer run at application startup, because every cold start would run them. A failing migration fails the build, so a broken version is never promoted. You can also run it by hand: `DATABASE_URL=... python python_service/migrate.py`.
+5. Deploy and open `/health` (`{"ok": true}`).
 
-- **Root directory:** `python_service`
-- **Build command:** `pip install -r requirements.txt`
-- **Start command:** `uvicorn main:app --host 0.0.0.0 --port $PORT`
-- **Health check:** `/health`
-
-Set the Python environment variables before the first deployment. The service runs the idempotent SQL migrations in `migrations/` in filename order at startup:
-
-- `000_auth_schema.sql` ensures the Better Auth-compatible PostgreSQL tables exist and adds Python session/rate-limit storage without replacing existing account rows.
-- `001_order_delivery_and_notifications.sql` creates/extends the customer, order, transaction, and demo notification schema.
-- `002_reports_and_delivery_alerts.sql` stores idempotent demo overdue-order alerts and report indexes.
-
-Back up the production database before deployment. Review migration SQL before applying it to production. The existing Better Auth users, IDs, credential hashes, and CRM data remain in place. Python verifies existing credential hashes using Better Auth-compatible scrypt parameters. Users will need to sign in again after cutover because the Python session cookie is separate; existing password-reset or OAuth session state is not migrated.
-
-After the Python health check passes, set `PYTHON_API_URL` and `CRON_SECRET` in Vercel and redeploy. The Next.js app is then a thin public reverse proxy; all user-facing pages and browser actions are handled by Python. The Vercel cron route `/api/cron/delivery-check` is rewritten to Python and runs daily at 05:00 UTC (08:00 Türkiye time).
+The daily cron (`vercel.json`) runs once a day between 05:00 and 05:59 UTC on the Hobby plan. It creates at most one demo overdue alert per order and estimated-delivery date, and deletes expired sessions and auth-attempt rows older than a day. Cron runs only on the production deployment.
 
 ## Local development
 
-Start Python in one terminal:
-
 ```powershell
-cd python_service
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 $env:DATABASE_URL = "postgresql://..."
-$env:APP_BASE_URL = "http://localhost:3000"
+$env:APP_BASE_URL = "http://127.0.0.1:8000"
 $env:COOKIE_SECURE = "false"
-uvicorn main:app --host 127.0.0.1 --port 8000
+python python_service/migrate.py
+uvicorn index:app --host 127.0.0.1 --port 8000
 ```
 
-In another terminal, run the Vercel/Next.js proxy:
-
-```powershell
-$env:PYTHON_API_URL = "http://127.0.0.1:8000"
-pnpm install
-pnpm dev
-```
-
-Open `http://localhost:3000`. To work directly against FastAPI, set `APP_BASE_URL` to `http://127.0.0.1:8000` and open that origin instead. For local password reset testing, configure Gmail SMTP variables or mock the mail sender in tests.
+Open the same origin as `APP_BASE_URL`. Tests: `cd python_service && python -m unittest` (no database needed).
 
 ## Authentication and account compatibility
 
-Authentication is implemented in Python with signed-by-randomness server-side session tokens stored as SHA-256 hashes in PostgreSQL, HTTP-only `SameSite=Lax` session cookies, CSRF tokens, origin checks, and per-email rate limits. Passwords are never stored in plaintext. Password reset tokens are single-use, expire after one hour, and are sent using SMTP only when Gmail credentials are configured.
-
-Existing Better Auth credential accounts remain readable; password verification uses the existing Better Auth-compatible scrypt format. The existing Better Auth tables are not dropped. Old Next.js sessions are not accepted after the cutover, so users sign in again. All customer, transaction, order, report, and demo-notification queries remain scoped to the authenticated database user ID.
+Sessions are random tokens stored as SHA-256 hashes in PostgreSQL, sent in HTTP-only `SameSite=Lax` cookies, with CSRF tokens, origin checks and per-email rate limits. The `Referrer-Policy` is `strict-origin-when-cross-origin`: with `no-referrer` browsers send `Origin: null` on form posts and the origin check rejects them. Passwords use Better Auth-compatible scrypt, so accounts created by the earlier Next.js/Better Auth version keep working. Password reset tokens are single-use and expire after one hour.
 
 ## Product behavior
 
-Customer management includes search, sorting, filters, customer detail/edit/delete, purchase/return/exchange history, and the existing CSV import (up to 500 records per upload). Order creation supports an optional estimated delivery duration of 0–365 whole days and calculates its date from PostgreSQL's current date. Status notifications are recorded only when status changes.
+Customer management includes search, filters, sorting, pagination (50 per page), detail/edit/delete (delete requires a confirmation checkbox), purchase/return/exchange history and CSV import (up to 500 rows). Orders support an optional estimated delivery of 0–365 days. Status notifications are recorded only when the status changes.
 
-Messages remain demo-only. The service never sends SMS or WhatsApp messages. SMS and WhatsApp links open the user's own messaging app; the separate demo action requires an explicit consent confirmation and only records a simulated result. The scheduled job creates at most one demo overdue alert for each order and estimated-delivery date.
+Messages are demo-only: the service never sends SMS or WhatsApp. SMS and WhatsApp links open the user's own messaging app; the demo action requires explicit consent and only records a simulated result.
